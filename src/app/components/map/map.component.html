@@ -4,8 +4,6 @@
     [isLoading]="isLoadingTiles()"
     [isFadingOut]="initialLoadComplete() && !isLoadingTiles()"
     [loadingText]="'Loading World Map Textures...'"
-    [showProgress]="true"
-    [progress]="loadingProgress()"
   ></app-loader>
 
   <div class="absolute top-3 left-3 z-10 flex flex-col items-start gap-2 bg-[#0b0e14]/90 backdrop-blur-sm border border-[#4a3b22] rounded-lg p-2 shadow-lg">

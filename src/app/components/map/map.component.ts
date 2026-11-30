@@ -25,10 +25,9 @@ import {
   getFactionBadgeClass
 } from '../../utils/zone.utils';
 import { getZoneLatLng, getZonePolygonLatLngs, getZoneWorldBounds, getBestZonePolygon, getZoneOutlineBounds, getZoneOutlineCenter } from '../../utils/coord-transform';
-import { getContinentBounds, getContinentWorldBounds, CONTINENT_TILE_RANGES, adtFromWorldTile } from '../../../types/coord.types';
+import { getContinentBounds, getContinentWorldBounds } from '../../../types/coord.types';
 import { tilingDebug } from '../../config/app.config';
 import type { ContinentKey } from '../../../types/map.types';
-import { TILE_MANIFEST } from '../../data/tile-manifest';
 
 @Component({
   selector: 'app-map',
@@ -57,8 +56,6 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   currentZoom = signal(3);
   /** Loading state for texture tiles */
   isLoadingTiles = signal(true);
-  /** Loading progress percentage (0-100) */
-  loadingProgress = signal(0);
   /** Whether initial load is complete */
   initialLoadComplete = signal(false);
   
@@ -72,18 +69,12 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   /** Always 'world' - the unified map shows both continents, no layer switching. */
   currentContinent = signal<ContinentKey>('world');
 
+  private allTilesRenderedSub: any = null;
+
   constructor(private minimapLayerService: MinimapLayerService) {
-    // Track loading progress from the minimap layer service
-    effect(() => {
-      const progress = this.loadingProgress();
-      if (progress >= 100 && !this.initialLoadComplete()) {
-        this.initialLoadComplete.set(true);
-        // Small delay to show 100% before fading out
-        setTimeout(() => {
-          this.isLoadingTiles.set(false);
-        }, 500);
-      }
-    });
+    // Note: loadingProgress signal removed - loader now only uses allTilesRendered
+    // The effect below is kept for reference but no longer needed since allTilesRendered
+    // subscription in initMap handles hiding the loader
   }
 
   ngAfterViewInit(): void {
@@ -118,16 +109,50 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     });
 
     this.map.setMaxBounds(worldBounds.pad(0.05));
-    this.updateTileLayer();
+    
+    // Create layer but DON'T add to map yet - wait for fitAll to set correct view
+    this.tileLayer = this.minimapLayerService.createLayer({
+      continent: 'world', opacity: this.terrainOpacity(),
+      minZoom: 0, maxZoom: 9
+    });
+    
     this.createZoneLayers();
 
-    // Subscribe to tile loading progress
-    this.loadingSub = this.minimapLayerService.loadingProgress.subscribe(progress => {
-      this.loadingProgress.set(progress);
+    
+
+    // Subscribe to allTilesRendered - only hide loader when all tiles are drawn on canvas
+    this.allTilesRenderedSub = this.minimapLayerService.allTilesRendered.subscribe(() => {
+      if (!this.initialLoadComplete()) {
+        this.initialLoadComplete.set(true);
+        setTimeout(() => {
+          this.isLoadingTiles.set(false);
+        }, 500);
+      }
     });
 
-    // Fit the whole unified world (both continents) on startup
-    this.fitAll();
+    // True fallback: if allTilesRendered never emits (e.g., all tiles error/empty),
+    // hide loader after 8 seconds. This is a safety net, not the primary path.
+    setTimeout(() => {
+      if (this.isLoadingTiles() && !this.initialLoadComplete()) {
+        this.initialLoadComplete.set(true);
+        setTimeout(() => {
+          this.isLoadingTiles.set(false);
+        }, 500);
+      }
+    }, 8000); // 8 second safety net only
+
+    // Fit the whole unified world (both continents) on startup FIRST - NO ANIMATION
+    this.fitAll(false);
+    
+    // Wait for moveend to ensure viewport is settled, then start initial load mode
+    this.map.once('moveend', () => {
+      // Trigger initial load mode (count=0) - service will track actual tiles rendered
+      this.minimapLayerService.setViewTileCount(0);
+      
+      // Add layer to map - tiles will render and service will track them
+      this.tileLayer!.addTo(this.map!);
+    });
+
     this.mapInitialized.set(true);
 
     this.mapReady.emit();
@@ -137,10 +162,13 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.mapInitialized.set(false);
     this.isLoadingTiles.set(true);
     this.initialLoadComplete.set(false);
-    this.loadingProgress.set(0);
     if (this.loadingSub) {
       this.loadingSub.unsubscribe();
       this.loadingSub = null;
+    }
+    if (this.allTilesRenderedSub) {
+      this.allTilesRenderedSub.unsubscribe();
+      this.allTilesRenderedSub = null;
     }
     if (this.map) { this.map.remove(); this.map = null; }
     this.zoneLayers.clear();
@@ -148,62 +176,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.capitalMarkers.clear();
   }
 
-  /** Single unified world tile layer - created once, never switched. */
-  private updateTileLayer(): void {
-    if (!this.map) return;
-    if (this.tileLayer) this.map.removeLayer(this.tileLayer);
-    this.tileLayer = this.minimapLayerService.createLayer({
-      continent: 'world', opacity: this.terrainOpacity(),
-      minZoom: 0, maxZoom: 9
-    });
-    this.tileLayer.addTo(this.map);
+  
 
-    // Calculate initial tile count for the current view and start tracking
-    this.calculateInitialTileCount();
-  }
-
-  /** Calculate the number of texture tiles in the current view for loading progress */
-  private calculateInitialTileCount(): void {
-    if (!this.map) return;
-    
-    const bounds = this.map.getBounds();
-    const zoom = this.map.getZoom();
-    const tileSize = 512; // tileSizePx from app.config
-    const range = CONTINENT_TILE_RANGES['world'];
-    
-    // Convert lat/lng bounds to world tile coordinates
-    const northWest = this.map.project(bounds.getNorthWest(), zoom);
-    const southEast = this.map.project(bounds.getSouthEast(), zoom);
-    
-    const startTx = Math.floor(northWest.x / tileSize);
-    const endTx = Math.floor(southEast.x / tileSize);
-    const startTy = Math.floor(northWest.y / tileSize);
-    const endTy = Math.floor(southEast.y / tileSize);
-    
-    const minTx = Math.max(range.minX, startTx);
-    const maxTx = Math.min(range.maxX, endTx);
-    const minTy = Math.max(range.minY, startTy);
-    const maxTy = Math.min(range.maxY, endTy);
-    
-    let tileCount = 0;
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      for (let tx = minTx; tx <= maxTx; tx++) {
-        const local = adtFromWorldTile(tx, ty);
-        if (!local) continue;
-        if (TILE_MANIFEST.has(`${local.continent}:${local.x}_${local.y}`)) {
-          tileCount++;
-        }
-      }
-    }
-    
-    // Set the expected tile count for progress tracking
-    this.minimapLayerService.setViewTileCount(tileCount);
-    
-    // If no tiles in view (e.g., ocean), mark as complete immediately
-    if (tileCount === 0) {
-      this.loadingProgress.set(100);
-    }
-  }
+  
 
   private createZoneLayers(): void {
     if (!this.map) return;
@@ -279,9 +254,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Fit camera to the whole unified world. */
-  private fitAll(): void {
+  private fitAll(animate = true): void {
     if (!this.map) return;
-    this.map.fitBounds(getContinentBounds('world'), { padding: [20, 20], maxZoom: 3 });
+    this.map.fitBounds(getContinentBounds('world'), { padding: [20, 20], maxZoom: 3, animate });
   }
 
   /** Camera-only view shortcuts - the world tile layer always shows everything. */

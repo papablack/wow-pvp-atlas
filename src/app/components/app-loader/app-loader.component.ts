@@ -10,6 +10,4 @@ export class AppLoaderComponent {
   isLoading = input.required<boolean>();
   isFadingOut = input(false);
   loadingText = input('Loading World Map Textures...');
-  showProgress = input(false);
-  progress = input(0);
 }

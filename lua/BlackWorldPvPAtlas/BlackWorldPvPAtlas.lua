@@ -15,7 +15,7 @@
 --   Needs UI not hidden (Alt+Z hides it) and a windowed/borderless capture of the game client.
 
 local ADDON_NAME = "AzerothWorldPvPAtlas"
-local VERSION = "1.2.0"
+local VERSION = "1.3.0"
 
 local DEBUG_MODE = false
 
@@ -52,27 +52,11 @@ local function SafeGetPlayerMapPosition(mapID, unit)
     return position
 end
 
-local function SafeEnableChatLogging()
-    if type(LoggingChat) == "function" then
-        local ok, isLogging = pcall(LoggingChat)
-        if ok and not isLogging then
-            pcall(LoggingChat, true)
-            return true
-        end
-    end
-    return false
-end
-
-local function SafeEnableCombatLogging()
-    if type(LoggingCombat) == "function" then
-        local ok, isLogging = pcall(LoggingCombat)
-        if ok and not isLogging then
-            pcall(LoggingCombat, true)
-            return true
-        end
-    end
-    return false
-end
+-- REMOVED: SafeEnableChatLogging and SafeEnableCombatLogging
+-- These functions previously called LoggingChat()/LoggingCombat() which triggers
+-- "blocked for action available only for Blizzard UI" on WoW Forever/Classic Era.
+-- DO NOT CALL LoggingChat(true) or LoggingCombat(true) EVER - not even in pcall.
+-- Users must manually type /chatlog or /combatlog in chat if they want text logs.
 
 local function Clamp16(v)
     v = floor(v)
@@ -90,8 +74,8 @@ AzerothWorldPvPAtlas = {
     bridges = { pixel = false, chatlog = false },
     config = {
         pixelEnabled = true,
-        chatlogEnabled = true,
-        combatLogEnabled = true,
+        chatlogEnabled = false,   -- off by default; user enables manually
+        combatLogEnabled = false, -- off by default; user enables manually
         pixelInterval = 0.2,
         chatlogInterval = 1.0,
         debugMode = false,
@@ -147,6 +131,7 @@ local pixels = {}
 local function ApplyPixelScale()
     if not pixelFrame then return end
     local scale = 1
+    -- GetPhysicalScreenSize may be restricted on some clients; guard with pcall
     if type(GetPhysicalScreenSize) == "function" then
         local ok, _, h = pcall(GetPhysicalScreenSize)
         local uiScale = UIParent:GetEffectiveScale()
@@ -154,11 +139,15 @@ local function ApplyPixelScale()
             scale = (768 / h) / uiScale
         end
     end
-    pixelFrame:SetScale(scale)
+    -- Guard SetScale in case of protected state
+    pcall(pixelFrame.SetScale, pixelFrame, scale)
 end
 
 local function CreatePixelFrame()
     if pixelFrame then return end
+    -- Guard frame creation during combat lockdown
+    if InCombatLockdown() then return end
+    
     pixelFrame = CreateFrame("Frame", ADDON_NAME .. "_PixelFrame", UIParent)
     pixelFrame:SetSize(PIXEL_COUNT * PIXEL_SIZE, PIXEL_SIZE)
     pixelFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
@@ -214,7 +203,20 @@ end
 
 function Atlas:EnablePixelBridge()
     if self.bridges.pixel then return end
+    -- Defer if in combat
+    if InCombatLockdown() then
+        Msg("Cannot enable Pixel Bridge in combat. Will retry after combat.")
+        local retryFrame = CreateFrame("Frame")
+        retryFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        retryFrame:SetScript("OnEvent", function(self)
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            Atlas:EnablePixelBridge()
+        end)
+        return
+    end
     CreatePixelFrame()
+    if not pixelFrame then return end
+    
     pixelFrame:Show()
 
     SafeRegister(pixelFrame, "PLAYER_ENTERING_WORLD")
@@ -249,10 +251,10 @@ end
 function Atlas:DisablePixelBridge()
     if not self.bridges.pixel then return end
     if pixelFrame then
-        pixelFrame:SetScript("OnEvent", nil)
-        pixelFrame:SetScript("OnUpdate", nil)
-        pixelFrame:UnregisterAllEvents()
-        pixelFrame:Hide()
+        pcall(pixelFrame.SetScript, pixelFrame, "OnEvent", nil)
+        pcall(pixelFrame.SetScript, pixelFrame, "OnUpdate", nil)
+        pcall(pixelFrame.UnregisterAllEvents, pixelFrame)
+        pcall(pixelFrame.Hide, pixelFrame)
     end
     self.bridges.pixel = false
     if DEBUG_MODE then Msg("Pixel Bridge disabled") end
@@ -278,7 +280,8 @@ local function LogPosition(force)
     if not force and Atlas.lastChatKey == key then return end
     Atlas.lastChatKey = key
 
-    SafeEnableChatLogging()
+    -- Do NOT call SafeEnableChatLogging() here - it triggers protected action blocks
+    -- Only log if user has manually enabled chat logging via /atlas chatlog on
 
     print(string.format(
         "[AZEROTH_ATLAS] mapID=%d x=%d y=%d zone=\"%s\" subZone=\"%s\" player=\"%s\" realm=\"%s\" faction=\"%s\" level=%d class=\"%s\" timestamp=%d",
@@ -289,11 +292,21 @@ end
 
 function Atlas:EnableChatLogBridge()
     if self.bridges.chatlog then return end
+    if InCombatLockdown() then
+        Msg("Cannot enable ChatLog Bridge in combat. Will retry after combat.")
+        local retryFrame = CreateFrame("Frame")
+        retryFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        retryFrame:SetScript("OnEvent", function(self)
+            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            Atlas:EnableChatLogBridge()
+        end)
+        return
+    end
 
     if not chatLogFrame then
         chatLogFrame = CreateFrame("Frame", ADDON_NAME .. "_ChatLogFrame")
     end
-    chatLogFrame:Show()
+    pcall(chatLogFrame.Show, chatLogFrame)
 
     SafeRegister(chatLogFrame, "PLAYER_ENTERING_WORLD")
     SafeRegister(chatLogFrame, "ZONE_CHANGED")
@@ -302,7 +315,7 @@ function Atlas:EnableChatLogBridge()
 
     chatLogFrame:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_ENTERING_WORLD" then
-            SafeEnableChatLogging()
+            -- Do NOT auto-enable chat logging here
             LogPosition(true)
         else
             LogPosition()
@@ -325,10 +338,10 @@ end
 function Atlas:DisableChatLogBridge()
     if not self.bridges.chatlog then return end
     if chatLogFrame then
-        chatLogFrame:SetScript("OnEvent", nil)
-        chatLogFrame:SetScript("OnUpdate", nil)
-        chatLogFrame:UnregisterAllEvents()
-        chatLogFrame:Hide()
+        pcall(chatLogFrame.SetScript, chatLogFrame, "OnEvent", nil)
+        pcall(chatLogFrame.SetScript, chatLogFrame, "OnUpdate", nil)
+        pcall(chatLogFrame.UnregisterAllEvents, chatLogFrame)
+        pcall(chatLogFrame.Hide, chatLogFrame)
     end
     self.bridges.chatlog = false
     if DEBUG_MODE then Msg("Chat Log Bridge disabled") end
@@ -365,7 +378,10 @@ local function LogDeath()
     local x6 = pos and floor(pos.rawX * 1000000) or -1
     local y6 = pos and floor(pos.rawY * 1000000) or -1
 
-    SafeEnableChatLogging()
+    -- Do NOT call SafeEnableChatLogging() here - it triggers protected action blocks
+    -- Death events are output via print() for WoWChatLog.txt (if user manually enabled /chatlog)
+    -- Primary transport is the Pixel Bridge (death counter in cell 1 blue, dead flag in green)
+
     print(string.format(
         "[AZEROTH_ATLAS_DEATH] mapID=%d x=%d y=%d zone=\"%s\" subZone=\"%s\" player=\"%s\" realm=\"%s\" level=%d class=\"%s\" killer=\"%s\" killerIsPlayer=%d spell=\"%s\" deaths=%d timestamp=%d",
         mapID, x6, y6, GetZoneText() or "Unknown", GetSubZoneText() or "",
@@ -419,10 +435,25 @@ initFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 initFrame:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_ENTERING_WORLD")
 
+    -- Defer initialization if in combat
+    if InCombatLockdown() then
+        local retryFrame = CreateFrame("Frame")
+        retryFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        retryFrame:SetScript("OnEvent", function(rf)
+            rf:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            Atlas:Init()
+        end)
+        return
+    end
+
+    Atlas:Init()
+end)
+
+function Atlas:Init()
     local success, err = pcall(function()
         if Atlas.config.pixelEnabled then Atlas:EnablePixelBridge() end
         if Atlas.config.chatlogEnabled then Atlas:EnableChatLogBridge() end
-        if Atlas.config.combatLogEnabled then SafeEnableCombatLogging() end
+        -- Do NOT auto-enable combat logging - user must type /atlas combatlog on
     end)
 
     if not success then
@@ -430,7 +461,7 @@ initFrame:SetScript("OnEvent", function(self)
     else
         Msg("v" .. VERSION .. " loaded. Type /atlas for commands.")
     end
-end)
+end
 
 -- ============================================================================
 -- Slash Commands
@@ -454,24 +485,35 @@ SlashCmdList["AZEROTHATLAS"] = function(msg)
             print("Usage: /atlas pixel [on|off]")
         end
     elseif cmd == "chatlog" then
-        if arg == "on" then Atlas:EnableChatLogBridge()
-        elseif arg == "off" then Atlas:DisableChatLogBridge()
+        if arg == "on" then
+            Atlas.config.chatlogEnabled = true
+            Atlas:EnableChatLogBridge()
+            -- CANNOT call LoggingChat(true) - triggers protected action block on WoW Forever
+            -- User must manually type "/chatlog" in chat to enable WoWChatLog.txt
+            Msg("ChatLog Bridge: ON | Type |cffffff00/chatlog|r in chat to enable WoWChatLog.txt")
+        elseif arg == "off" then
+            Atlas.config.chatlogEnabled = false
+            Atlas:DisableChatLogBridge()
+            -- CANNOT call LoggingChat(false) - triggers protected action block
+            -- User must manually type "/chatlog" in chat to disable
+            Msg("ChatLog Bridge: OFF | Type |cffffff00/chatlog|r in chat to disable WoWChatLog.txt")
         else
-            Msg("Chat Log Bridge: " .. OnOff(Atlas.bridges.chatlog) .. " (" .. Atlas.config.chatlogInterval .. "s)")
+            -- CANNOT call LoggingChat() to read - may trigger protected action block
+            Msg("ChatLog Bridge: " .. OnOff(Atlas.bridges.chatlog) .. " | Type |cffffff00/chatlog|r to toggle WoWChatLog.txt")
             print("Usage: /atlas chatlog [on|off]")
         end
     elseif cmd == "combatlog" then
         if arg == "on" then
             Atlas.config.combatLogEnabled = true
-            SafeEnableCombatLogging()
-            Msg("Combat log: ON (WoWCombatLog.txt)")
+            -- CANNOT call LoggingCombat(true) - triggers protected action block on WoW Forever
+            -- User must manually type "/combatlog" in chat to enable WoWCombatLog.txt
+            Msg("CombatLog config: ON | Type |cffffff00/combatlog|r in chat to enable WoWCombatLog.txt")
         elseif arg == "off" then
             Atlas.config.combatLogEnabled = false
-            if type(LoggingCombat) == "function" then pcall(LoggingCombat, false) end
-            Msg("Combat log: OFF")
+            -- CANNOT call LoggingCombat(false) - triggers protected action block
+            Msg("CombatLog config: OFF | Type |cffffff00/combatlog|r in chat to disable WoWCombatLog.txt")
         else
-            local on = type(LoggingCombat) == "function" and LoggingCombat() or false
-            Msg("Combat log: " .. OnOff(on))
+            Msg("CombatLog config: " .. OnOff(Atlas.config.combatLogEnabled) .. " | Type |cffffff00/combatlog|r to toggle WoWCombatLog.txt")
             print("Usage: /atlas combatlog [on|off]")
         end
     elseif cmd == "debug" then
@@ -491,15 +533,17 @@ SlashCmdList["AZEROTHATLAS"] = function(msg)
         print("WoW Build: " .. tostring(buildVersion))
         print("Interface: " .. tostring(interfaceVer))
         print("C_Map: " .. (C_Map and "available" or "MISSING"))
-        print("LoggingChat: " .. (type(LoggingChat) == "function" and "available" or "MISSING"))
-        print("LoggingCombat: " .. (type(LoggingCombat) == "function" and "available" or "MISSING"))
+        -- Cannot check LoggingChat/LoggingCombat availability - calling them triggers protected action block
+        print("LoggingChat: PROTECTED (do not call)")
+        print("LoggingCombat: PROTECTED (do not call)")
         print("CombatLogGetCurrentEventInfo: " .. (CombatLogGetCurrentEventInfo and "available" or "MISSING"))
         print("GetPhysicalScreenSize: " .. (type(GetPhysicalScreenSize) == "function" and "available" or "MISSING (pixel cells may not be exactly 4px)"))
     elseif cmd == "status" then
         print("=== " .. ADDON_NAME .. " v" .. VERSION .. " ===")
         print("Pixel Bridge:   " .. OnOff(Atlas.bridges.pixel) .. " (" .. (Atlas.config.pixelInterval * 1000) .. "ms)")
         print("ChatLog Bridge: " .. OnOff(Atlas.bridges.chatlog) .. " (" .. Atlas.config.chatlogInterval .. "s)")
-        print("Combat log:     " .. OnOff(type(LoggingCombat) == "function" and LoggingCombat() or false))
+        -- Cannot call LoggingCombat() - triggers protected action block
+        print("Combat log:     PROTECTED (type /combatlog in chat to check)")
         print("Debug:          " .. OnOff(DEBUG_MODE))
         print("Deaths this session: " .. deathCount)
     else

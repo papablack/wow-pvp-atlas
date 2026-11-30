@@ -71,35 +71,3 @@
   margin: 0;
   letter-spacing: 0.05em;
 }
-
-.loader-progress {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  max-width: 300px;
-}
-
-.progress-bar {
-  width: 100%;
-  height: 6px;
-  background: #1a1f2e;
-  border: 1px solid #3d311d;
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #c89b3c, #f3cf7a, #c89b3c);
-  border-radius: 3px;
-  transition: width 0.3s ease;
-  box-shadow: 0 0 10px rgba(200, 155, 60, 0.5);
-}
-
-.progress-text {
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 0.85rem;
-  color: #b89b64;
-}

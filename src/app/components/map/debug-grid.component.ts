@@ -67,7 +67,9 @@ export class DebugGridComponent implements AfterViewInit, OnDestroy {
     map.on('moveend zoomend resize', this.onMapRedraw, this);
 
     this.ready = true;
-    this.drawGrid();
+    if (this.enabled()) {
+      this.drawGrid();
+    }
   }
 
   ngOnDestroy(): void {
