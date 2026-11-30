@@ -221,7 +221,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         fillOpacity,
         weight,
         className: 'zone-polygon',
-        interactive: overlaysEnabled // Only interactive when filled
+        interactive: true // Always clickable even when fill is disabled
       });
 
       polygon.bindTooltip(`${zone.name} (${zone.minLevel}-${zone.maxLevel})`, {
