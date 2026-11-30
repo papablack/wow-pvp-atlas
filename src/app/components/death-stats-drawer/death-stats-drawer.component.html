@@ -1,0 +1,90 @@
+<div class="death-stats-drawer">
+  <div class="drawer-backdrop" (click)="onClose()"></div>
+
+  <div class="drawer-panel">
+    <header class="drawer-header">
+      <div class="header-left">
+        <h2 class="drawer-title">💀 Death Statistics</h2>
+        <span class="event-count">{{ formatNumber(events().length) }} Events</span>
+      </div>
+      <button class="close-btn" (click)="onClose()" title="Close">×</button>
+    </header>
+
+    <nav class="drawer-tabs" role="tablist">
+      <button role="tab" [class.active]="activeTab() === 'overview'" (click)="setTab('overview')" class="tab-btn"><span class="tab-icon">📊</span> Overview</button>
+      <button role="tab" [class.active]="activeTab() === 'zones'" (click)="setTab('zones')" class="tab-btn"><span class="tab-icon">🗺️</span> Zones</button>
+    </nav>
+
+    <div class="drawer-content">
+      @if (activeTab() === 'overview') {
+        <div class="tab-panel" role="tabpanel">
+          <section class="stats-grid">
+            <div class="stat-card kills"><div class="stat-icon">⚔️</div><div class="stat-info"><span class="stat-label">Total Kills</span><span class="stat-value">{{ formatNumber(globalStats().totalKills) }}</span></div></div>
+            <div class="stat-card deaths"><div class="stat-icon">💀</div><div class="stat-info"><span class="stat-label">Total Deaths</span><span class="stat-value">{{ formatNumber(globalStats().totalDeaths) }}</span></div></div>
+            <div class="stat-card kd"><div class="stat-icon">⚖️</div><div class="stat-info"><span class="stat-label">K/D Ratio</span><span class="stat-value">{{ formatKD(globalStats().kdRatio) }}</span></div></div>
+            <div class="stat-card honor"><div class="stat-icon">🏅</div><div class="stat-info"><span class="stat-label">Honor Gained</span><span class="stat-value">{{ formatNumber(globalStats().totalHonorGained) }}</span></div></div>
+          </section>
+
+          <section class="detail-section">
+            <h3 class="section-title">Honorable vs Dishonorable</h3>
+            <div class="progress-bars">
+              <div class="progress-item"><div class="progress-label"><span>Honorable Kills</span><span>{{ formatNumber(globalStats().honorableKills) }}</span></div><div class="progress-bar"><div class="progress-fill honorable" [style.width.%]="globalStats().totalKills > 0 ? (globalStats().honorableKills / globalStats().totalKills * 100) : 0"></div></div></div>
+              <div class="progress-item"><div class="progress-label"><span>Dishonorable Kills</span><span>{{ formatNumber(globalStats().dishonorableKills) }}</span></div><div class="progress-bar"><div class="progress-fill dishonorable" [style.width.%]="globalStats().totalKills > 0 ? (globalStats().dishonorableKills / globalStats().totalKills * 100) : 0"></div></div></div>
+            </div>
+          </section>
+
+          <section class="detail-section">
+            <h3 class="section-title">Top Target Classes (Kills)</h3>
+            <div class="class-list">
+              @for (item of getTopKillClasses(); track item.className) {
+                <div class="class-item">
+                  <img [src]="getClassIcon(item.className)" [alt]="item.className" class="class-icon" *ngIf="getClassIcon(item.className)">
+                  <span class="class-color" [style.background]="getClassColor(item.className)" *ngIf="!getClassIcon(item.className)"></span>
+                  <span class="class-name">{{ item.className }}</span>
+                  <span class="class-count">{{ item.count }}</span>
+                </div>
+              }
+            </div>
+          </section>
+
+          <section class="detail-section">
+            <h3 class="section-title">Top Killing Zones</h3>
+            <div class="zone-list">
+              @for (zone of topZones(); track zone.zoneId) {
+                <div class="zone-item"><span class="zone-continent-icon">{{ getContinentIcon(zone.continent) }}</span><div class="zone-info"><span class="zone-name">{{ zone.zoneName }}</span><span class="zone-continent" [style.color]="getContinentColor(zone.continent)">{{ zone.continent }}</span></div><div class="zone-stats"><span class="kills">{{ zone.kills }} ⚔️</span><span class="deaths">{{ zone.deaths }} 💀</span><span class="kd" [style.color]="zone.kdRatio >= 1 ? '#4ade80' : '#f87171'">{{ formatKD(zone.kdRatio) }}</span></div></div>
+              }
+            </div>
+          </section>
+        </div>
+      }
+
+      @if (activeTab() === 'zones') {
+        <div class="tab-panel" role="tabpanel">
+          <div class="zone-table-container">
+            <table class="zone-table">
+              <thead><tr><th>Zone</th><th>Continent</th><th>⚔️ Kills</th><th>💀 Deaths</th><th>⚖️ K/D</th><th>🏅 Honor</th><th>👥 Unique</th></tr></thead>
+              <tbody>
+                @for (zone of zoneStats(); track zone.zoneId) {
+                  @if (zone.kills > 0 || zone.deaths > 0) {
+                    <tr [class.highlighted]="zone.zoneId === selectedZoneId()">
+                      <td class="zone-name-cell">{{ zone.zoneName }}</td>
+                      <td><span class="continent-badge" [style.background]="getContinentColor(zone.continent) + '20'" [style.color]="getContinentColor(zone.continent)">{{ getContinentIcon(zone.continent) }} {{ zone.continent }}</span></td>
+                      <td class="kills-cell">{{ zone.kills }}</td>
+                      <td class="deaths-cell">{{ zone.deaths }}</td>
+                      <td class="kd-cell" [style.color]="zone.kdRatio >= 1 ? '#4ade80' : '#f87171'">{{ formatKD(zone.kdRatio) }}</td>
+                      <td class="honor-cell">{{ zone.honorGained }}</td>
+                      <td class="unique-cell">{{ zone.uniqueVictims + zone.uniqueOpponents }}</td>
+                    </tr>
+                  }
+                }
+                @if (activeZones().length === 0) {
+                  <tr><td colspan="7" class="empty-state">No PvP events recorded yet</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</div>

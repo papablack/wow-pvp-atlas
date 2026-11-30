@@ -1,0 +1,195 @@
+<div class="inspector-panel" role="region" aria-label="Zone Details">
+  <!-- Zone Header -->
+  <header class="zone-header">
+    <div class="zone-banner" [class]="getZoneBannerStyle(zone().faction)">
+      <div class="zone-main-info">
+        <h1 class="zone-name">{{ zone().name }}</h1>
+        <div class="zone-meta">
+          <span class="zone-continent">{{ zone().continent }}</span>
+          <span class="zone-levels">Levels {{ zone().minLevel }}–{{ zone().maxLevel }}</span>
+        </div>
+      </div>
+      <div class="zone-faction-badge" [class]="getFactionBadgeClass(zone().faction)">
+        {{ zone().faction | titlecase }}
+      </div>
+    </div>
+
+    <div class="zone-pvp-rule">
+      <span class="rule-icon">⚔️</span>
+      <span class="rule-text">{{ getPvPRuleDescription(zone().faction) }}</span>
+    </div>
+  </header>
+
+  <!-- Tactical Summary -->
+  <section class="inspector-section" aria-labelledby="tactical-title">
+    <h2 id="tactical-title" class="section-title">
+      <span class="title-icon">📋</span>
+      Tactical Summary
+    </h2>
+    <p class="tactical-summary">{{ zone().tacticalSummary }}</p>
+  </section>
+<div class="gold-divider"></div>
+
+  <!-- Hubs -->
+  <section class="inspector-section" aria-labelledby="hubs-title">
+    <h2 id="hubs-title" class="section-title">
+      <span class="title-icon">🏘️</span>
+      Towns & Hubs
+    </h2>
+    <div class="hubs-grid">
+      @if (zone().allianceHubs.length > 0) {
+        <div class="hub-column alliance">
+          <h3 class="hub-column-title alliance-title">
+            <span class="faction-icon">🦁</span>
+            Alliance
+          </h3>
+          <ul class="hub-list">
+            @for (hub of zone().allianceHubs; track hub) {
+              <li class="hub-item">{{ hub }}</li>
+            }
+          </ul>
+        </div>
+      }
+      @if (zone().hordeHubs.length > 0) {
+        <div class="hub-column horde">
+          <h3 class="hub-column-title horde-title">
+            <span class="faction-icon">🏴‍☠️</span>
+            Horde
+          </h3>
+          <ul class="hub-list">
+            @for (hub of zone().hordeHubs; track hub) {
+              <li class="hub-item">{{ hub }}</li>
+            }
+          </ul>
+        </div>
+      }
+      @if (zone().neutralHubs.length > 0) {
+        <div class="hub-column neutral">
+          <h3 class="hub-column-title neutral-title">
+            <span class="faction-icon">⚖️</span>
+            Neutral
+          </h3>
+          <ul class="hub-list">
+            @for (hub of zone().neutralHubs; track hub) {
+              <li class="hub-item">{{ hub }}</li>
+            }
+          </ul>
+        </div>
+      }
+      @if (zone().allianceHubs.length === 0 && zone().hordeHubs.length === 0 && zone().neutralHubs.length === 0) {
+        <p class="no-hubs">No major towns or hubs in this zone.</p>
+      }
+    </div>
+  </section>
+
+  <div class="gold-divider"></div>
+
+  <!-- PvP Hotspots -->
+  @if (zone().hotspots.length > 0) {
+    <section class="inspector-section" aria-labelledby="hotspots-title">
+      <h2 id="hotspots-title" class="section-title">
+        <span class="title-icon">🔥</span>
+        PvP Hotspots
+      </h2>
+      <div class="hotspots-list">
+        @for (hotspot of zone().hotspots; track hotspot.name) {
+          <div class="hotspot-card" [class]="'danger-' + hotspot.dangerLevel.toLowerCase()">
+            <div class="hotspot-header">
+              <h3 class="hotspot-name">{{ hotspot.name }}</h3>
+              <span class="danger-badge" [class]="'danger-' + hotspot.dangerLevel.toLowerCase()">
+                {{ hotspot.dangerLevel }}
+              </span>
+            </div>
+            <p class="hotspot-description">{{ hotspot.description }}</p>
+          </div>
+        }
+      </div>
+    </section>
+  }
+<div class="gold-divider"></div>
+
+  <!-- Death Stats Section (moved to bottom) -->
+  <section class="inspector-section death-stats-section" aria-labelledby="death-stats-title">
+    <h2 id="death-stats-title" class="section-title">
+      <span class="title-icon">💀</span>
+      Death Statistics
+    </h2>
+    <div class="death-stats-grid">
+      <div class="stat-card kills">
+        <div class="stat-icon">⚔️</div>
+        <div class="stat-info">
+          <span class="stat-label">Kills</span>
+          <span class="stat-value">{{ formatNumber(zoneDeathStats().kills) }}</span>
+        </div>
+      </div>
+      <div class="stat-card deaths">
+        <div class="stat-icon">💀</div>
+        <div class="stat-info">
+          <span class="stat-label">Deaths</span>
+          <span class="stat-value">{{ formatNumber(zoneDeathStats().deaths) }}</span>
+        </div>
+      </div>
+      <div class="stat-card kd">
+        <div class="stat-icon">⚖️</div>
+        <div class="stat-info">
+          <span class="stat-label">K/D Ratio</span>
+          <span class="stat-value" [style.color]="zoneDeathStats().kdRatio >= 1 ? '#4ade80' : '#f87171'">
+            {{ formatKD(zoneDeathStats().kdRatio) }}
+          </span>
+        </div>
+      </div>
+      <div class="stat-card honor">
+        <div class="stat-icon">🏅</div>
+        <div class="stat-info">
+          <span class="stat-label">Honor Gained</span>
+          <span class="stat-value">{{ formatNumber(zoneDeathStats().honorGained) }}</span>
+        </div>
+      </div>
+    </div>
+
+    @if (zoneDeathStats().topVictimClasses.length > 0 || zoneDeathStats().topOpponentClasses.length > 0) {
+      <div class="class-breakdown">
+        @if (zoneDeathStats().topVictimClasses.length > 0) {
+          <div class="class-column">
+            <h4 class="class-column-title">Top Victim Classes (Kills)</h4>
+            <div class="class-list">
+              @for (item of zoneDeathStats().topVictimClasses; track item.className) {
+                <div class="class-item">
+                  @if (getClassIcon(item.className)) {
+                    <img [src]="getClassIcon(item.className)" [alt]="item.className" class="class-icon">
+                  } @else {
+                    <span class="class-color" [style.background]="getClassColor(item.className)"></span>
+                  }
+                  <span class="class-name">{{ item.className }}</span>
+                  <span class="class-count">{{ item.count }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        }
+        @if (zoneDeathStats().topOpponentClasses.length > 0) {
+          <div class="class-column">
+            <h4 class="class-column-title">Top Opponent Classes (Deaths)</h4>
+            <div class="class-list">
+              @for (item of zoneDeathStats().topOpponentClasses; track item.className) {
+                <div class="class-item">
+                  @if (getClassIcon(item.className)) {
+                    <img [src]="getClassIcon(item.className)" [alt]="item.className" class="class-icon">
+                  } @else {
+                    <span class="class-color" [style.background]="getClassColor(item.className)"></span>
+                  }
+                  <span class="class-name">{{ item.className }}</span>
+                  <span class="class-count">{{ item.count }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    @if (zoneDeathStats().kills === 0 && zoneDeathStats().deaths === 0) {
+      <div class="no-data-message">No PvP events recorded in this zone yet.</div>
+    }
+  </section>
+</div>

@@ -1,0 +1,46 @@
+<div class="min-h-screen flex flex-col bg-[#080a0f] text-[#f1e6d0] select-none overflow-x-hidden">
+  <app-header
+    [stats]="stats()"
+    [hasChanges]="hasSimulatedChanges()"
+    (reset)="resetAllTerritories()" />
+
+  <app-toolbar
+    [searchQuery]="searchQuery()"
+    [zones]="zones()"
+    [terrainOpacity]="terrainOpacity()"
+    [showPvpEvents]="showPvpEvents()"
+    [showDeathStats]="showDeathStats()"
+    (searchChange)="onSearchChange($event)"
+    (zonePicked)="onZonePicked($event)"
+    (terrainOpacityChange)="onTerrainOpacityChange($event)"
+    (pvpEventsToggle)="togglePvpEvents()"
+    (deathStatsToggle)="toggleDeathStats()" />
+
+  <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
+    <div class="lg:col-span-8 xl:col-span-9 relative">
+      <app-map
+        #mapRef
+        [zones]="zones()"
+        [selectedZoneId]="selectedZoneId()"
+        [visibleZoneIds]="visibleZoneIds()"
+        [terrainOpacity]="terrainOpacity()"
+        (zoneSelected)="onZoneSelected($event)" />
+    </div>
+
+    <aside class="lg:col-span-4 xl:col-span-3 parchment-panel rounded-xl p-4 flex flex-col justify-between gap-4 max-h-[760px] overflow-y-auto">
+      <app-inspector
+        [zone]="selectedZone()" />
+    </aside>
+  </main>
+
+  <app-pvp-events-panel
+    [zones]="zones()"
+    (closePanel)="togglePvpEvents()" />
+
+  @if (showDeathStats()) {
+    <app-death-stats-drawer
+      [zones]="zones()"
+      [selectedZoneId]="selectedZoneId()"
+      (closeDrawer)="toggleDeathStats()" />
+  }
+</div>
