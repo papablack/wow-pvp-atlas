@@ -1,0 +1,21 @@
+@if (isLoading()) {
+  <div class="app-loader-overlay" [class.fade-out]="isFadingOut()">
+    <div class="loader-content">
+      <img 
+        src="icons/atlas-icon.jpg" 
+        alt="Azeroth World PvP Atlas" 
+        class="loader-icon"
+      />
+      <div class="loader-spinner"></div>
+      <p class="loader-text">{{ loadingText() }}</p>
+      @if (showProgress()) {
+        <div class="loader-progress">
+          <div class="progress-bar">
+            <div class="progress-fill" [style.width.%]="progress()"></div>
+          </div>
+          <span class="progress-text">{{ progress() }}%</span>
+        </div>
+      }
+    </div>
+  </div>
+}

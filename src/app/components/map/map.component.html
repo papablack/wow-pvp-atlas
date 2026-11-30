@@ -1,4 +1,13 @@
 <div class="parchment-panel rounded-xl overflow-hidden flex flex-col relative min-h-[540px] lg:min-h-[680px]">
+  <!-- App Loader Overlay -->
+  <app-loader
+    [isLoading]="isLoadingTiles()"
+    [isFadingOut]="initialLoadComplete() && !isLoadingTiles()"
+    [loadingText]="'Loading World Map Textures...'"
+    [showProgress]="true"
+    [progress]="loadingProgress()"
+  ></app-loader>
+
   <div class="absolute top-3 left-3 z-10 flex flex-col items-start gap-2 bg-[#0b0e14]/90 backdrop-blur-sm border border-[#4a3b22] rounded-lg p-2 shadow-lg">
     <div class="flex items-center gap-1.5">
       <button type="button" (click)="zoomIn()" title="Zoom In" class="w-7 h-7 flex items-center justify-center rounded bg-[#181e2c] hover:bg-[#283147] text-[#f3cf7a] font-bold text-sm cursor-pointer">+</button>

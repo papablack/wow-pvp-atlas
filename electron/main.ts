@@ -126,7 +126,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 1024,
     minHeight: 768,
-    icon: join(__dirname, '../src/icons/atlas-icon.jpg'),
+    icon: join(__dirname, '../src/icons/atlas-icon.ico'),
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,

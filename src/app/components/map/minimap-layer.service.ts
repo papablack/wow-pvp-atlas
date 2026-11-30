@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Subject } from 'rxjs';
 import L, { GridLayer, Coords, DoneCallback } from 'leaflet';
 import {
   CONTINENT_TILE_RANGES,
@@ -26,6 +27,17 @@ import { tileSizePx } from '../../config/app.config';
 @Injectable({ providedIn: 'root' })
 export class MinimapLayerService {
   private imageCache = new Map<string, Promise<HTMLImageElement | null>>();
+  
+  /** Emits when a tile starts loading */
+  readonly tileLoadStart = new Subject<string>();
+  /** Emits when a tile finishes loading (success or error) */
+  readonly tileLoadEnd = new Subject<string>();
+  /** Emits the current loading progress (0-100) */
+  readonly loadingProgress = new Subject<number>();
+  
+  private loadingTiles = new Set<string>();
+  private totalTilesInView = 0;
+  private loadedTilesInView = 0;
 
   createLayer(options: MinimapLayerOptions): L.GridLayer {
     const { opacity = 0.9, tileSize = tileSizePx, minZoom = 0, maxZoom = 9 } = options;
@@ -105,12 +117,40 @@ export class MinimapLayerService {
     const promise = new Promise<HTMLImageElement | null>((resolve) => {
       const img = new Image();
       img.decoding = 'async';
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null); // missing tile -> stays transparent
+      img.onload = () => {
+        this.tileLoadEnd.next(key);
+        this.updateProgress();
+        resolve(img);
+      };
+      img.onerror = () => {
+        this.tileLoadEnd.next(key);
+        this.updateProgress();
+        resolve(null); // missing tile -> stays transparent
+      };
+      this.tileLoadStart.next(key);
+      this.loadingTiles.add(key);
+      this.updateProgress();
       img.src = `/textures/${continent}/map${formatTileCoord(tx)}_${formatTileCoord(ty)}.png`;
     });
     this.imageCache.set(key, promise);
     return promise;
+  }
+
+  /** Call when a new map view is rendered to set the expected tile count */
+  setViewTileCount(count: number): void {
+    this.totalTilesInView = count;
+    this.loadedTilesInView = 0;
+    this.updateProgress();
+  }
+
+  private updateProgress(): void {
+    if (this.totalTilesInView > 0) {
+      this.loadedTilesInView = Math.min(this.totalTilesInView, this.totalTilesInView - this.loadingTiles.size);
+      const progress = Math.round((this.loadedTilesInView / this.totalTilesInView) * 100);
+      this.loadingProgress.next(progress);
+    } else if (this.loadingTiles.size === 0) {
+      this.loadingProgress.next(100);
+    }
   }
 
   clearCache(): void { this.imageCache.clear(); }

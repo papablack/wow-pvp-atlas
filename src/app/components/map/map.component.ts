@@ -8,11 +8,13 @@ import {
   signal,
   viewChild,
   OnDestroy,
-  ElementRef
+  ElementRef,
+  effect
 } from '@angular/core';
 import * as L from 'leaflet';
 import { MinimapLayerService } from './minimap-layer.service';
 import { DebugGridComponent } from './debug-grid.component';
+import { AppLoaderComponent } from '../app-loader/app-loader.component';
 import { AzerothZone, FactionType, ViewType } from '../../models/zone.model';
 import {
   getShortZoneName,
@@ -23,14 +25,15 @@ import {
   getFactionBadgeClass
 } from '../../utils/zone.utils';
 import { getZoneLatLng, getZonePolygonLatLngs, getZoneWorldBounds, getBestZonePolygon, getZoneOutlineBounds, getZoneOutlineCenter } from '../../utils/coord-transform';
-import { getContinentBounds, getContinentWorldBounds } from '../../../types/coord.types';
+import { getContinentBounds, getContinentWorldBounds, CONTINENT_TILE_RANGES, adtFromWorldTile } from '../../../types/coord.types';
 import { tilingDebug } from '../../config/app.config';
 import type { ContinentKey } from '../../../types/map.types';
+import { TILE_MANIFEST } from '../../data/tile-manifest';
 
 @Component({
   selector: 'app-map',
   standalone: true,
-  imports: [DebugGridComponent],
+  imports: [DebugGridComponent, AppLoaderComponent],
   templateUrl: './map.component.html',
   styleUrls: ['./map.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -52,16 +55,36 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   mapInitialized = signal(false);
   /** Current zoom level for the slider (reactive). */
   currentZoom = signal(3);
+  /** Loading state for texture tiles */
+  isLoadingTiles = signal(true);
+  /** Loading progress percentage (0-100) */
+  loadingProgress = signal(0);
+  /** Whether initial load is complete */
+  initialLoadComplete = signal(false);
+  
   private tileLayer: L.GridLayer | null = null;
   private zoneLayers: Map<string, L.Polygon> = new Map();
   private hotspotMarkers: Map<string, L.CircleMarker> = new Map();
   private capitalMarkers: Map<string, L.Marker> = new Map();
   private mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
+  private loadingSub: any = null;
 
   /** Always 'world' - the unified map shows both continents, no layer switching. */
   currentContinent = signal<ContinentKey>('world');
 
-  constructor(private minimapLayerService: MinimapLayerService) {}
+  constructor(private minimapLayerService: MinimapLayerService) {
+    // Track loading progress from the minimap layer service
+    effect(() => {
+      const progress = this.loadingProgress();
+      if (progress >= 100 && !this.initialLoadComplete()) {
+        this.initialLoadComplete.set(true);
+        // Small delay to show 100% before fading out
+        setTimeout(() => {
+          this.isLoadingTiles.set(false);
+        }, 500);
+      }
+    });
+  }
 
   ngAfterViewInit(): void {
     this.initMap();
@@ -98,6 +121,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.updateTileLayer();
     this.createZoneLayers();
 
+    // Subscribe to tile loading progress
+    this.loadingSub = this.minimapLayerService.loadingProgress.subscribe(progress => {
+      this.loadingProgress.set(progress);
+    });
+
     // Fit the whole unified world (both continents) on startup
     this.fitAll();
     this.mapInitialized.set(true);
@@ -107,6 +135,13 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   private destroyMap(): void {
     this.mapInitialized.set(false);
+    this.isLoadingTiles.set(true);
+    this.initialLoadComplete.set(false);
+    this.loadingProgress.set(0);
+    if (this.loadingSub) {
+      this.loadingSub.unsubscribe();
+      this.loadingSub = null;
+    }
     if (this.map) { this.map.remove(); this.map = null; }
     this.zoneLayers.clear();
     this.hotspotMarkers.clear();
@@ -122,6 +157,52 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       minZoom: 0, maxZoom: 9
     });
     this.tileLayer.addTo(this.map);
+
+    // Calculate initial tile count for the current view and start tracking
+    this.calculateInitialTileCount();
+  }
+
+  /** Calculate the number of texture tiles in the current view for loading progress */
+  private calculateInitialTileCount(): void {
+    if (!this.map) return;
+    
+    const bounds = this.map.getBounds();
+    const zoom = this.map.getZoom();
+    const tileSize = 512; // tileSizePx from app.config
+    const range = CONTINENT_TILE_RANGES['world'];
+    
+    // Convert lat/lng bounds to world tile coordinates
+    const northWest = this.map.project(bounds.getNorthWest(), zoom);
+    const southEast = this.map.project(bounds.getSouthEast(), zoom);
+    
+    const startTx = Math.floor(northWest.x / tileSize);
+    const endTx = Math.floor(southEast.x / tileSize);
+    const startTy = Math.floor(northWest.y / tileSize);
+    const endTy = Math.floor(southEast.y / tileSize);
+    
+    const minTx = Math.max(range.minX, startTx);
+    const maxTx = Math.min(range.maxX, endTx);
+    const minTy = Math.max(range.minY, startTy);
+    const maxTy = Math.min(range.maxY, endTy);
+    
+    let tileCount = 0;
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        const local = adtFromWorldTile(tx, ty);
+        if (!local) continue;
+        if (TILE_MANIFEST.has(`${local.continent}:${local.x}_${local.y}`)) {
+          tileCount++;
+        }
+      }
+    }
+    
+    // Set the expected tile count for progress tracking
+    this.minimapLayerService.setViewTileCount(tileCount);
+    
+    // If no tiles in view (e.g., ocean), mark as complete immediately
+    if (tileCount === 0) {
+      this.loadingProgress.set(100);
+    }
   }
 
   private createZoneLayers(): void {

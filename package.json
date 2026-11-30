@@ -53,7 +53,7 @@
   "build": {
     "appId": "com.azeroth.worldpvpatlas",
     "productName": "Azeroth World PvP Atlas",
-    "icon": "src/icons/atlas-icon.jpg",
+    "icon": "src/icons/atlas-icon.ico",
     "directories": {
       "output": "dist/electron-build"
     },
@@ -72,15 +72,15 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "src/icons/atlas-icon.jpg"
+      "icon": "src/icons/atlas-icon.ico"
     },
     "mac": {
       "target": "dmg",
-      "icon": "src/icons/atlas-icon.jpg"
+      "icon": "src/icons/atlas-icon.ico"
     },
     "linux": {
       "target": "AppImage",
-      "icon": "src/icons/atlas-icon.jpg"
+      "icon": "src/icons/atlas-icon.ico"
     }
   }
 }

@@ -27,7 +27,11 @@
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "css",
             "assets": [
-              "src/favicon.ico",
+              {
+                "glob": "atlas-icon.ico",
+                "input": "src/icons",
+                "output": "."
+              },
               {
                 "glob": "**/*",
                 "input": "src/textures",
