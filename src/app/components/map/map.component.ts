@@ -43,6 +43,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   visibleZoneIds = input.required<Set<string>>();
   terrainOpacity = input(0.9);
   debugMode = input(false);
+  /** Toggle to show/hide zone overlays (polygons, hotspots, capitals) */
+  showZoneOverlays = signal(true);
 
   zoneSelected = output<AzerothZone>();
   zoneHovered = output<AzerothZone | null>();
@@ -75,6 +77,13 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     // Note: loadingProgress signal removed - loader now only uses allTilesRendered
     // The effect below is kept for reference but no longer needed since allTilesRendered
     // subscription in initMap handles hiding the loader
+    
+    // Re-create zone layers when showZoneOverlays changes
+    effect(() => {
+      if (this.mapInitialized()) {
+        this.createZoneLayers();
+      }
+    });
   }
 
   ngAfterViewInit(): void {
@@ -182,6 +191,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   private createZoneLayers(): void {
     if (!this.map) return;
+    
+    // Clear existing layers
     this.zoneLayers.forEach(l => this.map!.removeLayer(l));
     this.zoneLayers.clear();
     this.hotspotMarkers.forEach(m => this.map!.removeLayer(m));
@@ -191,19 +202,26 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
     const visibleIds = this.visibleZoneIds();
     const selectedId = this.selectedZoneId();
+    const overlaysEnabled = this.showZoneOverlays();
 
     this.zones().forEach(zone => {
       if (!visibleIds.has(zone.id)) return;
       const rings = getBestZonePolygon(zone);
       if (rings.length === 0 || rings[0].length < 3) return;
 
+      const fillColor = getZoneFillColor(zone.faction);
+      const strokeColor = getZoneStrokeColor(zone.faction);
+      // When overlays disabled: no fill, just border
+      const fillOpacity = overlaysEnabled ? 0.28 : 0;
+      const weight = overlaysEnabled ? 1.5 : 1.5;
+
       const polygon = L.polygon(rings, {
-        fillColor: getZoneFillColor(zone.faction),
-        color: getZoneStrokeColor(zone.faction),
-        fillOpacity: 0.28,
-        weight: 1.5,
+        fillColor,
+        color: strokeColor,
+        fillOpacity,
+        weight,
         className: 'zone-polygon',
-        interactive: true
+        interactive: overlaysEnabled // Only interactive when filled
       });
 
       polygon.bindTooltip(`${zone.name} (${zone.minLevel}-${zone.maxLevel})`, {
@@ -215,33 +233,37 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       polygon.on('mouseout', () => this.setHover(null));
 
       if (zone.id === selectedId) {
-        polygon.setStyle({ fillOpacity: 0.55, weight: 2.5, className: 'zone-polygon selected' });
+        const selectedFillOpacity = overlaysEnabled ? 0.55 : 0;
+        polygon.setStyle({ fillOpacity: selectedFillOpacity, weight: 2.5, className: 'zone-polygon selected' });
       }
 
       polygon.addTo(this.map!);
       this.zoneLayers.set(zone.id, polygon);
 
-      if (zone.isHotspotZone) {
-        const centroid = getZoneOutlineCenter(zone);
-        const marker = L.circleMarker([centroid.lat, centroid.lng], {
-          radius: 6, fillColor: '#fb923c', color: '#f97316',
-          weight: 1.5, opacity: 1, fillOpacity: 0.9,
-          className: 'hotspot-marker', interactive: false
-        });
-        marker.addTo(this.map!);
-        this.hotspotMarkers.set(zone.id, marker);
-      }
+      // Hotspot markers and capital markers only when overlays enabled
+      if (overlaysEnabled) {
+        if (zone.isHotspotZone) {
+          const centroid = getZoneOutlineCenter(zone);
+          const marker = L.circleMarker([centroid.lat, centroid.lng], {
+            radius: 6, fillColor: '#fb923c', color: '#f97316',
+            weight: 1.5, opacity: 1, fillOpacity: 0.9,
+            className: 'hotspot-marker', interactive: false
+          });
+          marker.addTo(this.map!);
+          this.hotspotMarkers.set(zone.id, marker);
+        }
 
-      if (zone.isCapital) {
-        const centroid = getZoneOutlineCenter(zone);
-        const starIcon = L.divIcon({
-          className: 'capital-marker',
-          html: '<svg width="16" height="16" viewBox="0 0 24 24" fill="#fde047"><polygon points="12,2 14.5,8.5 21,9 15.5,13.5 17,19.5 12,16.5 7,19.5 8.5,13.5 3,9 9.5,8.5" /></svg>',
-          iconSize: [16, 16], iconAnchor: [8, 8]
-        });
-        const marker = L.marker([centroid.lat, centroid.lng], { icon: starIcon, interactive: false });
-        marker.addTo(this.map!);
-        this.capitalMarkers.set(zone.id, marker);
+        if (zone.isCapital) {
+          const centroid = getZoneOutlineCenter(zone);
+          const starIcon = L.divIcon({
+            className: 'capital-marker',
+            html: '<svg width="16" height="16" viewBox="0 0 24 24" fill="#fde047"><polygon points="12,2 14.5,8.5 21,9 15.5,13.5 17,19.5 12,16.5 7,19.5 8.5,13.5 3,9 9.5,8.5" /></svg>',
+            iconSize: [16, 16], iconAnchor: [8, 8]
+          });
+          const marker = L.marker([centroid.lat, centroid.lng], { icon: starIcon, interactive: false });
+          marker.addTo(this.map!);
+          this.capitalMarkers.set(zone.id, marker);
+        }
       }
     });
   }
@@ -282,6 +304,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   zoomIn(): void { this.map?.zoomIn(); }
   zoomOut(): void { this.map?.zoomOut(); }
   resetCamera(): void { this.focusView('all'); }
+
+  /** Toggle zone overlays (polygons, hotspots, capitals) */
+  toggleZoneOverlays(): void {
+    this.showZoneOverlays.update(v => !v);
+  }
 
   /** Handle zoom slider input change. */
   onZoomSliderChange(event: Event): void {

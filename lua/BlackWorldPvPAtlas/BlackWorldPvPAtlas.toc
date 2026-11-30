@@ -9,5 +9,4 @@
 ## LoadOnDemand: 0
 ## Icon: atlas-icon.jpg
 
--- Combined loader with both bridges
 BlackWorldPvPAtlas.lua

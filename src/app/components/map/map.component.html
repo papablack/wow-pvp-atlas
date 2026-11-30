@@ -6,7 +6,7 @@
     [loadingText]="'Loading World Map Textures...'"
   ></app-loader>
 
-  <div class="absolute top-3 left-3 z-10 flex flex-col items-start gap-2 bg-[#0b0e14]/90 backdrop-blur-sm border border-[#4a3b22] rounded-lg p-2 shadow-lg">
+  <div class="absolute top-3 left-3 z-[1000] flex flex-col items-start gap-2 bg-[#0b0e14]/90 backdrop-blur-sm border border-[#4a3b22] rounded-lg p-2 shadow-lg">
     <div class="flex items-center gap-1.5">
       <button type="button" (click)="zoomIn()" title="Zoom In" class="w-7 h-7 flex items-center justify-center rounded bg-[#181e2c] hover:bg-[#283147] text-[#f3cf7a] font-bold text-sm cursor-pointer">+</button>
       <button type="button" (click)="zoomOut()" title="Zoom Out" class="w-7 h-7 flex items-center justify-center rounded bg-[#181e2c] hover:bg-[#283147] text-[#f3cf7a] font-bold text-sm cursor-pointer">−</button>
@@ -23,9 +23,19 @@
              title="Zoom Level">
       <span class="text-[11px] font-mono text-[#f3cf7a] w-6 text-right">{{ currentZoom() }}</span>
     </div>
+    <div class="flex items-center gap-2 px-1 pt-1 border-t border-[#3d311d]">
+      <label class="flex items-center gap-1.5 cursor-pointer">
+        <input type="checkbox" 
+               [checked]="showZoneOverlays()" 
+               (change)="toggleZoneOverlays()"
+               class="w-4 h-4 accent-[#c89b3c] cursor-pointer" 
+               title="Toggle zone overlays fill">
+        <span class="text-[10px] font-wow uppercase tracking-wider text-[#c89b3c]">Overlays</span>
+      </label>
+    </div>
   </div>
 
-  <div class="absolute bottom-3 left-3 z-10 bg-[#0b0e14]/90 backdrop-blur-sm border border-[#4a3b22] rounded-lg px-3 py-2 shadow-lg pointer-events-none">
+  <div class="absolute bottom-3 left-3 z-[1000] bg-[#0b0e14]/90 backdrop-blur-sm border border-[#4a3b22] rounded-lg px-3 py-2 shadow-lg pointer-events-none">
     <div class="text-[10px] font-wow uppercase tracking-wider text-[#c89b3c] mb-1">Territory Legend</div>
     <div class="flex flex-wrap items-center gap-3 text-[11px]">
       <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#2563eb]/60 border border-[#60a5fa]"></span><span class="text-[#dbeafe]">Alliance</span></div>
@@ -37,7 +47,7 @@
   </div>
 
   @if (hoveredZone(); as hz) {
-    <div class="hidden sm:block absolute top-3 right-3 z-10 bg-[#0b0e14]/95 border border-[#c89b3c] rounded-lg px-3.5 py-2 shadow-xl pointer-events-none max-w-xs">
+    <div class="hidden sm:block absolute top-3 right-3 z-[1000] bg-[#0b0e14]/95 border border-[#c89b3c] rounded-lg px-3.5 py-2 shadow-xl pointer-events-none max-w-xs">
       <div class="flex items-center justify-between gap-3">
         <span class="font-wow font-bold text-sm text-[#f3cf7a]">{{ hz.name }}</span>
         <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[#1f2636] text-[#cbd5e1]">Lv {{ hz.minLevel }}–{{ hz.maxLevel }}</span>
