@@ -81,7 +81,7 @@ export const INITIAL_ZONES: AzerothZone[] = [
   lochmodan,
   searinggorge,
   deadwindpass,
-  // riverglades,
+  riverglades,
   badlands,
   burningsteppes,
   elwynn,
