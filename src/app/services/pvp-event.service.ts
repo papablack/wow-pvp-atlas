@@ -1,6 +1,7 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { DatabaseService } from '../database/database.service';
 import { PvPEvent, PvPEventType, PlayerClass, PvPEventFilters, PvPStats, PvPParticipant, ContinentType, FactionType } from '../models/pvp-event.model';
+import type { LivePosition } from '../config/live-tracking.config';
 import { AzerothZone } from '../models/zone.model';
 
 const CLASS_COLORS: Record<string, string> = {
@@ -44,8 +45,10 @@ export class PvPEventService {
   });
   private _isPanelOpen = signal(false);
   private selectedEventId = signal<string|null>(null);
-  private sortField = signal<string>('timestamp');
-  private sortDirection = signal<'asc'|'desc'>('desc');
+  private _sortField = signal<string>('timestamp');
+  private _sortDirection = signal<'asc'|'desc'>('desc');
+  readonly sortField = this._sortField.asReadonly();
+  readonly sortDirection = this._sortDirection.asReadonly();
 
   constructor() {
     this.loadEvents();
@@ -73,14 +76,51 @@ export class PvPEventService {
     }
   }
 
+  addPixelCombatEvent(type: 'kill' | 'death', position: LivePosition): void {
+    const player: PvPParticipant = {
+      name: position.playerName || 'Player',
+      class: 'Unknown',
+      level: position.level || 0,
+      faction: position.faction || 'contested',
+      realm: position.realm || undefined
+    };
+    const unknownOpponent: PvPParticipant = {
+      name: 'Unknown',
+      class: 'Unknown',
+      level: 0,
+      faction: 'contested'
+    };
+    const timestamp = Date.now();
+
+    this.addEvent({
+      id: crypto.randomUUID(),
+      type,
+      timestamp,
+      zoneId: `map:${position.mapId}`,
+      zoneName: position.zone || `Map ${position.mapId}`,
+      continent: 'Unknown',
+      subZone: position.subZone || undefined,
+      victim: type === 'death' ? player : unknownOpponent,
+      opponent: type === 'death' ? unknownOpponent : player,
+      honorGained: 0,
+      isHonorableKill: false,
+      isDishonorableKill: false,
+      deathRawX: type === 'death' ? position.rawX : undefined,
+      deathRawY: type === 'death' ? position.rawY : undefined,
+      source: 'pixel',
+      confidence: Math.round(position.confidence * 100)
+    });
+  }
+
   removeEvent(id: string): void {
     this.events.update(events => events.filter(e => e.id !== id));
     this.db.removeEvent(id).catch(console.error);
   }
 
-  clearEvents(): void {
+  async clearEvents(): Promise<void> {
+    await this.db.clearAllEvents();
     this.events.set([]);
-    this.db.clearAllEvents().catch(console.error);
+    this.selectedEventId.set(null);
   }
 
   createKillEvent(params: any): any {
@@ -143,12 +183,15 @@ export class PvPEventService {
     if (filters.zoneIds.length > 0) result = result.filter(e => filters.zoneIds.includes(e.zoneId));
     if (filters.classes.length > 0) result = result.filter(e => filters.classes.includes(e.victim.class) || filters.classes.includes(e.opponent.class));
     if (filters.factions.length > 0) result = result.filter(e => filters.factions.includes(e.victim.faction) || filters.factions.includes(e.opponent.faction));
-    result = result.filter(e => e.victim.level >= filters.levelRange.min && e.victim.level <= filters.levelRange.max && e.opponent.level >= filters.levelRange.min && e.opponent.level <= filters.levelRange.max);
+    result = result.filter(e =>
+      (!e.victim.level || (e.victim.level >= filters.levelRange.min && e.victim.level <= filters.levelRange.max)) &&
+      (!e.opponent.level || (e.opponent.level >= filters.levelRange.min && e.opponent.level <= filters.levelRange.max))
+    );
     result = result.filter(e => e.timestamp >= filters.dateRange.start && e.timestamp <= filters.dateRange.end);
     if (filters.searchQuery) { const q = filters.searchQuery.toLowerCase(); result = result.filter(e => e.victim.name.toLowerCase().includes(q) || e.opponent.name.toLowerCase().includes(q) || e.zoneName.toLowerCase().includes(q) || e.victim.guild?.toLowerCase().includes(q) || e.opponent.guild?.toLowerCase().includes(q) ); }
     if (!filters.showGroupEvents) result = result.filter(e => !e.isGroupKill);
     if (filters.showHonorableOnly) result = result.filter(e => e.type === 'kill' ? e.isHonorableKill : !e.isDishonorableKill);
-    result.sort((a,b) => { const dir = this.sortDirection() === 'asc' ? 1 : -1; const av = a[this.sortField()]; const bv = b[this.sortField()]; return dir * (av > bv ? 1 : av < bv ? -1 : 0); });
+    result.sort((a,b) => { const dir = this._sortDirection() === 'asc' ? 1 : -1; const av = a[this._sortField()]; const bv = b[this._sortField()]; return dir * (av > bv ? 1 : av < bv ? -1 : 0); });
     return result;
   });
 
@@ -184,9 +227,7 @@ export class PvPEventService {
   openPanel(): void { this._isPanelOpen.set(true); }
   closePanel(): void { this._isPanelOpen.set(false); }
   selectEvent(id: string): void { this.selectedEventId.set(id); }
-  setSort(field: string): void { this.sortField.set(field); this.sortDirection.update(d => d === 'asc' ? 'desc' : 'asc'); }
-  getSortField(){ return this.sortField(); }
-  getSortDirection(){ return this.sortDirection(); }
+  setSort(field: string): void { this._sortField.set(field); this._sortDirection.update(d => d === 'asc' ? 'desc' : 'asc'); }
 
   getClassColor(className:string): string { return CLASS_COLORS[className] || '#808080'; }
   getClassIcon(className:string): string { return CLASS_ICONS[className] || ''; }

@@ -24,16 +24,12 @@ export class DatabaseService {
 
   private async initializeBackend(): Promise<void> {
     if (this.electronService.isElectron()) {
-      try {
-        const database = this.electronService.api()?.database;
-        if (!database) throw new Error('Electron database API is not available');
-        const result = await database.initialize();
-        if (!result.success) throw new Error('Failed to initialize SQLite database');
-        this.backend = database;
-        return;
-      } catch (error) {
-        console.warn('Electron DB failed, falling back to IndexedDB:', error);
-      }
+      const database = this.electronService.api()?.database;
+      if (!database) throw new Error('Electron database API is not available in the preload bridge');
+      const result = await database.initialize();
+      if (!result.success) throw new Error('Failed to initialize SQLite database');
+      this.backend = database;
+      return;
     }
 
     await this.indexedDB.initialize();
@@ -44,6 +40,15 @@ export class DatabaseService {
     await this.initialize();
     if (!this.backend) throw new Error('Database backend was not initialized');
     return this.backend;
+  }
+
+  async getSetting(key: string): Promise<string | undefined> {
+    return (await this.getBackend()).getSetting(key);
+  }
+
+  async setSetting(key: string, value: string): Promise<void> {
+    const result = await (await this.getBackend()).setSetting(key, value);
+    if (!result?.success) throw new Error(`Failed to save setting "${key}"`);
   }
 
   async addEvent(event: any): Promise<void> {

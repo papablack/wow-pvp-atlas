@@ -8,6 +8,19 @@
       />
       <div class="loader-spinner"></div>
       <p class="loader-text">{{ loadingText() }}</p>
+      @if (loadingProgress() !== null) {
+        <div
+          class="loader-progress"
+          role="progressbar"
+          [attr.aria-valuenow]="loadingProgress()"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-label="Map texture loading progress"
+        >
+          <div class="loader-progress-fill" [style.width.%]="loadingProgress()"></div>
+        </div>
+        <p class="loader-progress-text">{{ loadingProgress() }}%</p>
+      }
     </div>
   </div>
 }

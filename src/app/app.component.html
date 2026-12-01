@@ -2,17 +2,16 @@
   <app-header
     [stats]="stats()"
     [hasChanges]="hasSimulatedChanges()"
-    (reset)="resetAllTerritories()" />
+    (reset)="resetAllTerritories()"
+    (openSettings)="showSettings.set(true)" />
 
   <app-toolbar
     [searchQuery]="searchQuery()"
     [zones]="zones()"
-    [terrainOpacity]="terrainOpacity()"
     [showPvpEvents]="showPvpEvents()"
     [showDeathStats]="showDeathStats()"
     (searchChange)="onSearchChange($event)"
     (zonePicked)="onZonePicked($event)"
-    (terrainOpacityChange)="onTerrainOpacityChange($event)"
     (pvpEventsToggle)="togglePvpEvents()"
     (deathStatsToggle)="toggleDeathStats()" />
 
@@ -23,7 +22,6 @@
         [zones]="zones()"
         [selectedZoneId]="selectedZoneId()"
         [visibleZoneIds]="visibleZoneIds()"
-        [terrainOpacity]="terrainOpacity()"
         (zoneSelected)="onZoneSelected($event)" />
     </div>
 
@@ -35,12 +33,16 @@
 
   <app-pvp-events-panel
     [zones]="zones()"
-    (closePanel)="togglePvpEvents()" />
+    (closePanel)="closePvpEvents()" />
 
   @if (showDeathStats()) {
     <app-death-stats-drawer
       [zones]="zones()"
       [selectedZoneId]="selectedZoneId()"
       (closeDrawer)="toggleDeathStats()" />
+  }
+
+  @if (showSettings()) {
+    <app-settings-drawer (closeDrawer)="showSettings.set(false)" />
   }
 </div>

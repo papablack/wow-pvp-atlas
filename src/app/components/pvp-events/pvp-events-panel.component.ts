@@ -31,7 +31,6 @@ export class PvPEventsPanelComponent {
 
   // Live tracking settings state
   readonly showLiveTrackingSettings = signal(false);
-  readonly wowGameDirectory = signal('');
   readonly testingConnection = signal(false);
   readonly testResult = signal<{ pixel: boolean; chatlog: boolean } | null>(null);
   
@@ -42,8 +41,8 @@ export class PvPEventsPanelComponent {
   readonly isPanelOpen = this.pvpService.isPanelOpen;
   readonly selectedEvent = this.pvpService.selectedEvent;
   readonly selectedEventId = this.pvpService.selectedEventIdSignal;
-  readonly sortField = this.pvpService.getSortField;
-  readonly sortDirection = this.pvpService.getSortDirection;
+  readonly sortField = this.pvpService.sortField;
+  readonly sortDirection = this.pvpService.sortDirection;
   
   // Local filter state
   readonly searchQuery = signal('');
@@ -67,8 +66,6 @@ export class PvPEventsPanelComponent {
 
   ngOnInit(): void {
     this.syncFilters();
-    // Load current wowGameDirectory from config
-    this.wowGameDirectory.set(this.liveTrackingService.getConfig().wowGameDirectory || '');
   }
 
   syncFilters(): void {
@@ -179,9 +176,13 @@ export class PvPEventsPanelComponent {
     return iconMap[className] || '';
   }
 
-  clearAll(): void {
+  async clearAll(): Promise<void> {
     if (confirm('Clear all PvP events? This cannot be undone.')) {
-      this.pvpService.clearEvents();
+      try {
+        await this.pvpService.clearEvents();
+      } catch (error) {
+        console.error('[PvP Events] Failed to clear events:', error);
+      }
     }
   }
 
@@ -262,11 +263,6 @@ export class PvPEventsPanelComponent {
     this.showLiveTrackingSettings.update(v => !v);
   }
 
-  onWowGameDirectoryChange(path: string): void {
-    this.wowGameDirectory.set(path);
-    this.liveTrackingService.updateConfig({ wowGameDirectory: path });
-  }
-
   async testLiveTrackingConnection(): Promise<void> {
     this.testingConnection.set(true);
     this.testResult.set(null);
@@ -281,10 +277,16 @@ export class PvPEventsPanelComponent {
   }
 
   async startLiveTracking(): Promise<void> {
+    this.testingConnection.set(true);
+    this.testResult.set(null);
     try {
-      await this.liveTrackingService.start();
+      const result = await this.liveTrackingService.testConnection();
+      this.testResult.set(result);
+      await this.liveTrackingService.start(result);
     } catch (e) {
       console.error('Failed to start live tracking:', e);
+    } finally {
+      this.testingConnection.set(false);
     }
   }
 
@@ -292,10 +294,4 @@ export class PvPEventsPanelComponent {
     await this.liveTrackingService.stop();
   }
 
-  openWowDirectory(): void {
-    const path = this.wowGameDirectory();
-    if (path && this.liveTracking.electronService().isElectron()) {
-      this.liveTracking.electronService().api()?.showItemInFolder(path);
-    }
-  }
 }

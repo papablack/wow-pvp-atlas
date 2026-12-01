@@ -15,15 +15,15 @@
       </div>
     </div>
     <div class="header-right">
-      <button class="icon-btn" (click)="toggleLiveTrackingSettings()" title="Live Tracking Settings" matTooltip="Live Tracking Settings" [class.active]="showLiveTrackingSettings()">
+      <button class="icon-btn" (click)="toggleLiveTrackingSettings()" title="Live Tracking Settings" data-tooltip="Live Tracking Settings" aria-label="Live Tracking Settings" [class.active]="showLiveTrackingSettings()">
         📡
       </button>
-      <button class="icon-btn" (click)="simulateEvents()" title="Simulate Events" matTooltip="Simulate Events">🎲</button>
-      <button class="icon-btn" (click)="exportData()" title="Export JSON" matTooltip="Export Events">📤</button>
+      <button class="icon-btn" (click)="simulateEvents()" title="Simulate Events" data-tooltip="Simulate Events" aria-label="Simulate Events">🎲</button>
+      <button class="icon-btn" (click)="exportData()" title="Export JSON" data-tooltip="Export Events" aria-label="Export Events">📤</button>
       <input type="file" accept=".json" (change)="importData($event)" #fileInput hidden>
-      <button class="icon-btn" (click)="fileInput.click()" title="Import JSON" matTooltip="Import Events">📥</button>
-      <button class="icon-btn danger" (click)="clearAll()" title="Clear All Events" matTooltip="Clear All">🗑</button>
-      <button class="icon-btn close-btn" (click)="close()" title="Close" matTooltip="Close">✕</button>
+      <button class="icon-btn" (click)="fileInput.click()" title="Import Events" data-tooltip="Import Events" aria-label="Import Events">📥</button>
+      <button class="icon-btn danger" (click)="clearAll()" title="Clear All Events" data-tooltip="Clear All Events" aria-label="Clear All Events">🗑</button>
+      <button class="icon-btn close-btn" (click)="close()" title="Close" data-tooltip="Close" aria-label="Close">✕</button>
     </div>
   </div>
 
@@ -42,27 +42,6 @@
     </div>
 
     <div class="settings-content">
-      <!-- WoW Game Directory -->
-      <div class="setting-group">
-        <label class="setting-label">WoW Game Directory</label>
-        <div class="setting-input-row">
-          <input
-            type="text"
-            [(ngModel)]="wowGameDirectory"
-            (ngModelChange)="onWowGameDirectoryChange($event)"
-            placeholder="e.g. C:\Games\World of Warcraft\_retail_"
-            class="setting-input"
-            title="Path to your WoW installation folder (where Logs/ folder exists)">
-          <button class="btn secondary" (click)="openWowDirectory()" [disabled]="!wowGameDirectory()" title="Open in Explorer">
-            📁 Open
-          </button>
-        </div>
-        <p class="setting-help">
-          Set this if WoW is installed in a non-standard location. This is used to find <code>Logs/WoWChatLog.txt</code> for the Chat Log Bridge.
-          The app auto-detects common locations: <code>~/Games/World of Warcraft</code>, <code>Program Files/World of Warcraft</code>, Steam, Lutris paths.
-        </p>
-      </div>
-
       <!-- Live Tracking Status -->
       <div class="setting-group">
         <label class="setting-label">Live Tracking Status</label>
@@ -104,8 +83,8 @@
           <button class="btn primary" (click)="testLiveTrackingConnection()" [disabled]="testingConnection() || !liveTracking.electronService().isElectron()">
             {{ testingConnection() ? '🔄 Testing...' : '🔍 Test Connection' }}
           </button>
-          <button class="btn success" (click)="startLiveTracking()" [disabled]="liveTracking.isActive() || !liveTracking.electronService().isElectron()">
-            ▶ Start Tracking
+          <button class="btn success" (click)="startLiveTracking()" [disabled]="liveTracking.isActive() || testingConnection() || !liveTracking.electronService().isElectron()">
+            {{ testingConnection() ? '🔄 Checking Connection...' : '▶ Start Tracking' }}
           </button>
           <button class="btn danger" (click)="stopLiveTracking()" [disabled]="!liveTracking.isActive()">
             ■ Stop Tracking
@@ -138,7 +117,7 @@
           <li>The addon draws 6 pixels at top-left of WoW window encoding position data</li>
         </ol>
         <p class="setup-note">
-          <strong>Pixel Bridge:</strong> Requires WoW in Windowed/Borderless mode. Captures pixels from top-left corner (4x1 region).
+          <strong>Pixel Bridge:</strong> Requires WoW in Windowed/Borderless mode. Captures the addon's 6-pixel position and PvP counter frame from the top-left corner.
           <br>
           <strong>Chat Log Bridge:</strong> Parses <code>[AZEROTH_ATLAS]</code> messages from WoWChatLog.txt.
         </p>
@@ -292,7 +271,7 @@
               <span class="player-name" [style.color]="getClassColor(event.opponent.class)">{{ event.opponent.name }}</span>
               <span class="player-class" [style.border-color]="getClassColor(event.opponent.class)">{{ event.opponent.class }}</span>
             </div>
-            <div class="col level">{{ event.victim.level }} / {{ event.opponent.level }}</div>
+            <div class="col level">{{ event.victim.level || 'Unknown' }} / {{ event.opponent.level || 'Unknown' }}</div>
             <div class="col honor">{{ event.honorGained || (event.type==='death'?'—':0) }}</div>
           </div>
         }
@@ -325,7 +304,7 @@
             <div class="detail-grid">
               <div class="detail-item"><label>Name</label><span [style.color]="getClassColor(selectedEvent()!.victim.class)"><img class="class-icon-modal" [src]="getClassIcon(selectedEvent()!.victim.class)" [alt]="selectedEvent()!.victim.class" *ngIf="getClassIcon(selectedEvent()!.victim.class)"> {{ selectedEvent()!.victim.name }}</span></div>
               <div class="detail-item"><label>Class</label><span [style.color]="getClassColor(selectedEvent()!.victim.class)"><img class="class-icon-modal" [src]="getClassIcon(selectedEvent()!.victim.class)" [alt]="selectedEvent()!.victim.class" *ngIf="getClassIcon(selectedEvent()!.victim.class)"> {{ selectedEvent()!.victim.class }}</span></div>
-              <div class="detail-item"><label>Level</label><span>{{ selectedEvent()!.victim.level }}</span></div>
+              <div class="detail-item"><label>Level</label><span>{{ selectedEvent()!.victim.level || 'Unknown' }}</span></div>
               <div class="detail-item"><label>Faction</label><span class="faction-badge" [class]="selectedEvent()!.victim.faction">{{ selectedEvent()!.victim.faction }}</span></div>
               <div class="detail-item"><label>Realm</label><span>{{ selectedEvent()!.victim.realm || '—' }}</span></div>
               <div class="detail-item"><label>Guild</label><span>{{ selectedEvent()!.victim.guild || '—' }}</span></div>
@@ -337,7 +316,7 @@
             <div class="detail-grid">
               <div class="detail-item"><label>Name</label><span [style.color]="getClassColor(selectedEvent()!.opponent.class)"><img class="class-icon-modal" [src]="getClassIcon(selectedEvent()!.opponent.class)" [alt]="selectedEvent()!.opponent.class" *ngIf="getClassIcon(selectedEvent()!.opponent.class)"> {{ selectedEvent()!.opponent.name }}</span></div>
               <div class="detail-item"><label>Class</label><span [style.color]="getClassColor(selectedEvent()!.opponent.class)"><img class="class-icon-modal" [src]="getClassIcon(selectedEvent()!.opponent.class)" [alt]="selectedEvent()!.opponent.class" *ngIf="getClassIcon(selectedEvent()!.opponent.class)"> {{ selectedEvent()!.opponent.class }}</span></div>
-              <div class="detail-item"><label>Level</label><span>{{ selectedEvent()!.opponent.level }}</span></div>
+              <div class="detail-item"><label>Level</label><span>{{ selectedEvent()!.opponent.level || 'Unknown' }}</span></div>
               <div class="detail-item"><label>Faction</label><span class="faction-badge" [class]="selectedEvent()!.opponent.faction">{{ selectedEvent()!.opponent.faction }}</span></div>
               <div class="detail-item"><label>Realm</label><span>{{ selectedEvent()!.opponent.realm || '—' }}</span></div>
               <div class="detail-item"><label>Guild</label><span>{{ selectedEvent()!.opponent.guild || '—' }}</span></div>

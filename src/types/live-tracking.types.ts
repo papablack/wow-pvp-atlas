@@ -6,6 +6,7 @@
 import type { FactionType, ContinentType } from './zone.types';
 
 export type LiveTrackingMethod = 'pixel' | 'chatlog' | 'none';
+export type WowGameType = 'retail' | 'forever';
 
 export interface PixelBridgeConfig {
   captureRegion: {
@@ -15,10 +16,8 @@ export interface PixelBridgeConfig {
     height: number;
   };
   pixelLayout: {
-    count: 4;
-    encoding: 'uint16_rgb' | 'uint16_red_only';
-    mapIdPixels: [0, 1];
-    hashPixels: [2, 3];
+    count: 6;
+    encoding: 'rgb_protocol_v1';
   };
   captureIntervalMs: number;
   colorTolerance: number;
@@ -47,8 +46,9 @@ export interface LiveTrackingConfig {
     processPatterns: string[];
     classPatterns: string[];
   };
-  /** Custom WoW installation directory (overrides auto-detection) */
+  /** Base WoW directory containing the selected game type's installation folder */
   wowGameDirectory: string;
+  wowGameType: WowGameType;
 }
 
 export interface LivePosition {
@@ -67,6 +67,12 @@ export interface LivePosition {
   timestamp: number;
   source: 'pixel' | 'chatlog' | 'none';
   confidence: number;
+  pixelKillCount?: number;
+  pixelDeathCount?: number;
+  isDead?: boolean;
+  continentKey?: 'kalimdor' | 'azeroth';
+  continentX?: number;
+  continentY?: number;
 }
 
 export interface LiveTrackingStatus {

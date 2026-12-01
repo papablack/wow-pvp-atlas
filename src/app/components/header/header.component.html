@@ -18,6 +18,17 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+      @if (isPixelTracking()) {
+        <span class="inline-flex items-center gap-2 rounded-md border border-[#16a34a]/50 bg-[#052e16]/70 px-3 py-1.5 text-xs font-semibold tracking-wide text-[#4ade80]"
+              role="status" aria-label="Pixel tracking active" title="Pixel tracking active">
+          <span class="relative flex h-3 w-3" aria-hidden="true">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#4ade80] opacity-75"></span>
+            <span class="relative inline-flex h-3 w-3 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]"></span>
+          </span>
+          PIXEL TRACKING
+        </span>
+      }
+
       <div class="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#0f172a]/90 border border-[#2563eb]/50">
         <span class="w-2.5 h-2.5 rounded-full bg-[#3b82f6] shadow-[0_0_8px_#3b82f6]"></span>
         <span class="text-xs font-medium text-[#93c5fd]">Alliance:</span>
@@ -44,6 +55,15 @@
           Reset War Map
         </button>
       }
+
+      <button
+        type="button"
+        (click)="openSettings.emit()"
+        aria-label="Open settings"
+        class="ml-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#1c1a14] hover:bg-[#302817] text-[#f6d37f] border border-[#8d6a2f] transition cursor-pointer">
+        <span aria-hidden="true">⚙</span>
+        Settings
+      </button>
     </div>
   </div>
 </header>

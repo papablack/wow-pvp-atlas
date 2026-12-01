@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
+  OnInit,
   signal,
   viewChild
 } from '@angular/core';
@@ -11,6 +13,9 @@ import { MapComponent } from './components/map/map.component';
 import { InspectorComponent } from './components/inspector/inspector.component';
 import { PvPEventsPanelComponent } from './components/pvp-events/pvp-events-panel.component';
 import { DeathStatsDrawerComponent } from './components/death-stats-drawer/death-stats-drawer.component';
+import { SettingsDrawerComponent } from './components/settings-drawer/settings-drawer.component';
+import { PvPEventService } from './services/pvp-event.service';
+import { LiveTrackingService } from './services/live-tracking.service';
 import {
   AzerothZone,
   LevelBracket,
@@ -27,13 +32,16 @@ import { isZoneVisible } from './utils/zone.utils';
     MapComponent,
     InspectorComponent,
     PvPEventsPanelComponent,
-    DeathStatsDrawerComponent
+    DeathStatsDrawerComponent,
+    SettingsDrawerComponent
   ],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class AppComponent {
+export class AppComponent implements OnInit {
+  private readonly pvpEventService = inject(PvPEventService);
+  private readonly liveTrackingService = inject(LiveTrackingService);
   mapRef = viewChild.required<MapComponent>('mapRef');
 
   zones = signal<AzerothZone[]>(INITIAL_ZONES.map(z => ({ ...z })));
@@ -43,11 +51,23 @@ export class AppComponent {
   showHorde = signal(true);
   showContested = signal(true);
   showHotspotsOnly = signal(false);
-  showPvpEvents = signal(false);
+  showPvpEvents = this.pvpEventService.isPanelOpen;
   showDeathStats = signal(false);
+  showSettings = signal(false);
   levelBracket = signal<LevelBracket>('all');
   searchQuery = signal('');
-  terrainOpacity = signal(0.9);
+
+  ngOnInit(): void {
+    void this.startPixelTrackingIfDetected();
+  }
+
+  private async startPixelTrackingIfDetected(): Promise<void> {
+    try {
+      await this.liveTrackingService.startWhenPixelDetected();
+    } catch (error) {
+      console.error('[Live Tracking] Automatic Pixel startup failed:', error);
+    }
+  }
 
   selectedZone = computed(() => {
     const id = this.selectedZoneId();
@@ -90,7 +110,11 @@ export class AppComponent {
   }
 
   togglePvpEvents(): void {
-    this.showPvpEvents.update(v => !v);
+    this.pvpEventService.togglePanel();
+  }
+
+  closePvpEvents(): void {
+    this.pvpEventService.closePanel();
   }
 
   toggleDeathStats(): void {
@@ -99,10 +123,6 @@ export class AppComponent {
 
   onSearchChange(value: string): void {
     this.searchQuery.set(value);
-  }
-
-  onTerrainOpacityChange(value: number): void {
-    this.terrainOpacity.set(value);
   }
 
   resetAllTerritories(): void {

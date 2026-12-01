@@ -65,6 +65,11 @@ export class ElectronService {
       this.api()!.showItemInFolder(path);
     }
   }
+
+  async selectWowDirectory(): Promise<string | null> {
+    if (!this.isElectron()) return null;
+    return this.api()!.selectWowDirectory();
+  }
   
   async openPath(path: string): Promise<void> {
     if (this.isElectron()) {

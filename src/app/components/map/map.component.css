@@ -142,26 +142,3 @@
   border-color: #c89b3c;
 }
 
-/* Opacity slider in Leaflet control */
-.opacity-slider-container {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  background: #141923;
-  border: 1px solid #3d311d;
-  border-radius: 6px;
-}
-
-.opacity-slider-container label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: #b89b64;
-  white-space: nowrap;
-}
-
-.opacity-slider-container input[type="range"] {
-  width: 120px;
-  accent-color: #c89b3c;
-}

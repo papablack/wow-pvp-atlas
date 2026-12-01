@@ -9,13 +9,11 @@ import { AzerothZone } from '../../models/zone.model';
 export class ToolbarComponent {
   searchQuery = input.required<string>();
   zones = input.required<AzerothZone[]>();
-  terrainOpacity = input.required<number>();
   showPvpEvents = input.required<boolean>();
   showDeathStats = input.required<boolean>();
 
   searchChange = output<string>();
   zonePicked = output<AzerothZone>();
-  terrainOpacityChange = output<number>();
   pvpEventsToggle = output<void>();
   deathStatsToggle = output<void>();
 
@@ -121,7 +119,4 @@ export class ToolbarComponent {
     }
   }
 
-  onTerrainOpacityInput(event: Event): void {
-    this.terrainOpacityChange.emit(Number((event.target as HTMLInputElement).value));
-  }
 }

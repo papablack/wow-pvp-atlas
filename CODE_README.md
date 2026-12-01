@@ -142,7 +142,7 @@ wowmap/
 
 | Handler | Purpose |
 |---------|---------|
-| `live-tracking:pixel:start` | Starts desktop capture of WoW window, reads 4×1 pixel bar |
+| `live-tracking:pixel:start` | Captures the WoW window and decodes the addon's 24×4 region (six 4×4 tiles) |
 | `live-tracking:pixel:capture` | Single capture trigger |
 | `live-tracking:chatlog:start` | Tails `Logs/WoWChatLog.txt` with regex parsing |
 | `live-tracking:find-window` | Finds WoW window via `desktopCapturer` |
@@ -153,11 +153,11 @@ wowmap/
 
 | File | Method | Frequency | Data |
 |------|--------|-----------|------|
-| `BlackWorldPvPAtlas.lua` | Combined loader with both Pixel Bridge (5 FPS) & Chat Log Bridge (1 FPS) | 5 FPS / 1 FPS | mapID, X, Y, zone, player metadata |
+| `BlackWorldPvPAtlas.lua` | Pixel Bridge with map position and combat-log PvP counters | 4 FPS | mapID, X, Y, PvP kill/death counters |
 | `BlackWorldPvPAtlas.toc` | Manifest (Interface: 11500, Classic Era compatible) | N/A | Addon metadata |
 
 **Bridges (internal to single addon):**
-- **Pixel Bridge**: 4×1 pixel bar at (0,0) encoding mapID (pixels 1-2) + X coordinate (pixels 3-4) - 5 FPS
+- **Pixel Bridge**: 24×4 pixel region at (0,0) (six 4×4 tiles) encoding mapID, normalized X/Y, player dead state, and 16-bit PvP kill/death counters - 4 FPS
 - **Chat Log Bridge**: Writes to `Logs/WoWChatLog.txt` via `print()` when `/chatlog` enabled - 1 FPS
 
 ## 🗺️ Map & Coordinate System
@@ -191,7 +191,7 @@ getZoneLatLng(zone) => tileToLatLng(svgToTileCoord(zone.cx, zone.cy))
 1. Install WoW addon: Copy `lua/BlackWorldPvPAtlas/` → `Interface/AddOns/BlackWorldPvPAtlas/`
 2. Enable **Azeroth World PvP Atlas** in WoW AddOns menu at character select
 3. Enter game, run `/atlas pixel on` in-game
-4. Click **PvP Events** → **Pixel Bridge** in app
+4. Click **PvP Events** → **Pixel Bridge** in app. PvP events are recognized from the addon combat log; participant names are not encoded by the pixel bridge.
 
 ### **Chat Log Bridge** (Fallback)
 1. Enable chat logging in WoW: `/chatlog`

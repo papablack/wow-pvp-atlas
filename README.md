@@ -48,6 +48,7 @@
 
 # Development mode (Angular + Electron hot reload)
  npm run electron:dev
+ # Electron DevTools open automatically in this mode.
 
 # Production build
  npm run electron:build

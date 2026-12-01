@@ -18,13 +18,14 @@ const electronExternalPlugin = {
 };
 
 await build({
-  entryPoints: ['electron/main.ts'],
+  entryPoints: ['electron/main.ts', 'electron/preload.ts'],
+  outbase: 'electron',
+  outdir: 'dist/electron',
   bundle: true,
   platform: 'node',
   target: 'node20',
   format: 'cjs',
-  outfile: 'dist/electron/main.js',
-  external: ['electron'],
+  external: ['electron', 'typeorm', 'better-sqlite3'],
   sourcemap: isDev,
   tsconfig: 'tsconfig.electron.json',
   define: {

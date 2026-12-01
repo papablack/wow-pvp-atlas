@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, shell, desktopCapturer, DesktopCapturerSource } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, desktopCapturer, DesktopCapturerSource, screen, dialog } from 'electron';
 import { DataSource, Repository, EntitySchema } from 'typeorm';
 
 // Define entity schema without decorators (works with esbuild)
@@ -9,7 +9,7 @@ const PvPEventEntitySchema = new EntitySchema({
   tableName: 'pvp_events',
   columns: {
     id: { type: 'uuid', primary: true, generated: 'uuid' },
-    type: { type: 'enum', enum: ['kill', 'death'] },
+    type: { type: 'varchar', length: 10 },
     timestamp: { type: 'datetime', createDate: true },
     zoneId: { type: 'varchar', length: 100 },
     zoneName: { type: 'varchar', length: 200 },
@@ -50,6 +50,15 @@ const PvPEventEntitySchema = new EntitySchema({
   ],
 });
 
+const AppSettingEntitySchema = new EntitySchema({
+  name: 'AppSettingEntity',
+  tableName: 'app_settings',
+  columns: {
+    key: { type: 'varchar', length: 100, primary: true },
+    value: { type: 'text' },
+  },
+});
+
 type PvPEventEntity = {
   id: string;
   type: 'kill' | 'death';
@@ -85,20 +94,27 @@ type PvPEventEntity = {
   updatedAt: Date;
 };
 
+type AppSettingEntity = {
+  key: string;
+  value: string;
+};
+
 const PvPEventType = { KILL: 'kill', DEATH: 'death' } as const;
 
 declare const __dirname: string;
 
 let mainWindow: BrowserWindow | null = null;
 let pixelCaptureInterval: NodeJS.Timeout | null = null;
+let pixelCaptureWindowId: string | null = null;
 let chatLogPollInterval: NodeJS.Timeout | null = null;
-let wowWindow: Electron.BaseWindow | null = null;
 let chatLogFilePath = '';
 let chatLogLastPosition = 0;
 
 // Database in main process
 let dataSource: DataSource | null = null;
+let databaseInitPromise: Promise<void> | null = null;
 let eventRepository: Repository<PvPEventEntity> | null = null;
+let appSettingRepository: Repository<AppSettingEntity> | null = null;
 
 function toPvPEventEntity(event: any): any {
   const victim = event.victim ?? {};
@@ -123,31 +139,52 @@ function toPvPEventEntity(event: any): any {
 
 async function initializeDatabase(): Promise<void> {
   if (dataSource?.isInitialized) return;
-  
-  const exePath = app.getPath('exe');
-  const exeDirPath = require('path').dirname(exePath);
-  const dbPath = join(exeDirPath, 'pvp-events.db');
-  
-  dataSource = new DataSource({
-    type: 'better-sqlite3',
-    database: dbPath,
-    entities: [PvPEventEntitySchema],
-    synchronize: true,
-    logging: false,
-  });
-  
-  await dataSource.initialize();
-  eventRepository = dataSource.getRepository(PvPEventEntitySchema);
-  console.log('Database initialized at:', dbPath);
+
+  if (!databaseInitPromise) {
+    databaseInitPromise = (async () => {
+      const exePath = app.getPath('exe');
+      const exeDirPath = require('path').dirname(exePath);
+      const dbPath = join(exeDirPath, 'pvp-events.db');
+      const source = new DataSource({
+        type: 'better-sqlite3',
+        database: dbPath,
+        entities: [PvPEventEntitySchema, AppSettingEntitySchema],
+        synchronize: true,
+        logging: false,
+      });
+
+      await source.initialize();
+      dataSource = source;
+      eventRepository = source.getRepository(PvPEventEntitySchema);
+      appSettingRepository = source.getRepository(AppSettingEntitySchema);
+      console.log('Database initialized at:', dbPath);
+    })().catch(error => {
+      databaseInitPromise = null;
+      throw error;
+    });
+  }
+
+  await databaseInitPromise;
 }
 
 function createWindow(): void {
+  const iconPath = app.isPackaged
+    ? join(process.resourcesPath, 'icons', 'atlas-icon.ico')
+    : join(app.getAppPath(), 'src', 'icons', 'atlas-icon.ico');
+  const primaryDisplay = screen.getPrimaryDisplay();
+  const secondaryDisplay = screen.getAllDisplays().find(display => display.id !== primaryDisplay.id);
+  const workArea = secondaryDisplay?.workArea;
+  const width = workArea ? Math.min(1400, workArea.width) : 1400;
+  const height = workArea ? Math.min(900, workArea.height) : 900;
+
   mainWindow = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 768,
-    icon: join(__dirname, '../src/icons/atlas-icon.ico'),
+    width,
+    height,
+    minWidth: workArea ? Math.min(1024, width) : 1024,
+    minHeight: workArea ? Math.min(768, height) : 768,
+    x: workArea ? Math.round(workArea.x + (workArea.width - width) / 2) : undefined,
+    y: workArea ? Math.round(workArea.y + (workArea.height - height) / 2) : undefined,
+    icon: iconPath,
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -158,10 +195,17 @@ function createWindow(): void {
     titleBarStyle: 'default',
     show: false,
   });
+  console.log(secondaryDisplay
+    ? `Opening app on secondary display ${secondaryDisplay.id}.`
+    : 'No secondary display found; opening app on the primary display.');
 
-  if (process.env['NODE_ENV'] === 'development') {
+  const isDevelopment = process.env['NODE_ENV'] === 'development' || app.commandLine.hasSwitch('dev');
+  if (isDevelopment) {
+    console.log('[Pixel Monitor] Ready. Open PvP Events and click Start Tracking to begin capture.');
     mainWindow.loadURL('http://localhost:4200');
-    mainWindow.webContents.openDevTools({ mode: 'detach' });
+    mainWindow.webContents.once('did-finish-load', () => {
+      mainWindow?.webContents.openDevTools({ mode: 'right' });
+    });
   } else {
     mainWindow.loadFile(join(__dirname, '../black-world-pvp-atlas/browser/index.html'));
   }
@@ -212,10 +256,44 @@ ipcMain.handle('store:delete', (_event, key: string) => Store.delete(key));
 ipcMain.handle('store:clear', () => Store.clear());
 ipcMain.handle('store:has', (_event, key: string) => Store.has(key));
 
+ipcMain.handle('dialog:select-wow-directory', async () => {
+  const options = {
+    title: 'Select World of Warcraft directory',
+    properties: ['openDirectory'] as Array<'openDirectory'>
+  };
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
+  return result.canceled ? null : result.filePaths[0] ?? null;
+});
+
 // Database handlers (main process only)
 ipcMain.handle('db:initialize', async () => {
   await initializeDatabase();
   return { success: true };
+});
+
+ipcMain.handle('db:getSetting', async (_event, key: string) => {
+  if (!key) throw new Error('A setting key is required');
+  await initializeDatabase();
+  const setting = await appSettingRepository!.findOne({ where: { key } });
+  return setting?.value;
+});
+
+ipcMain.handle('db:setSetting', async (_event, key: string, value: string) => {
+  if (!key) throw new Error('A setting key is required');
+  if (typeof value !== 'string') throw new Error('Setting values must be strings');
+  try {
+    await initializeDatabase();
+    const setting = await appSettingRepository!.findOne({ where: { key } });
+    if (setting) setting.value = value;
+    await appSettingRepository!.save(setting ?? { key, value });
+    console.log(`[Settings] Saved "${key}" to the database.`);
+    return { success: true };
+  } catch (error) {
+    console.error(`[Settings] Failed to save "${key}" to the database:`, error);
+    throw error;
+  }
 });
 
 ipcMain.handle('db:addEvent', async (_event, event: any) => {
@@ -368,12 +446,15 @@ ipcMain.handle('live-tracking:find-window', async (_event, config: any) => {
       types: ['window'], 
       thumbnailSize: { width: 0, height: 0 } 
     });
-    for (const source of sources) {
-      for (const pattern of config.titlePatterns || []) {
-        if (source.name.includes(pattern)) return source.id;
-      }
+    const source = sources.find(candidate =>
+      (config.titlePatterns || []).some((pattern: string) => candidate.name.includes(pattern))
+    );
+    if (!source) {
+      console.warn('[Pixel Monitor] No WoW window matched the configured title patterns:', config.titlePatterns);
+      return null;
     }
-    return null;
+    console.log(`[Pixel Monitor] Found WoW window "${source.name}" (${source.id}).`);
+    return source.id;
   } catch (error) {
     console.error('Error finding WoW window:', error);
     return null;
@@ -386,9 +467,12 @@ ipcMain.handle('live-tracking:find-wow-path', async (_event, customPath?: string
     const fs = await import('node:fs');
     const path = await import('node:path');
 
-    // If custom path provided and exists, use it
-    if (customPath && fs.existsSync(customPath)) {
-      return customPath;
+    if (customPath && fs.existsSync(customPath) && fs.statSync(customPath).isDirectory()) {
+      const selectedPath = path.resolve(customPath);
+      const selectedFolder = path.basename(selectedPath).toLowerCase();
+      return selectedFolder === '_retail_' || selectedFolder === '_forever_'
+        ? path.dirname(selectedPath)
+        : selectedPath;
     }
 
     const homeDir = app.getPath('home');
@@ -401,16 +485,7 @@ ipcMain.handle('live-tracking:find-wow-path', async (_event, customPath?: string
       homeDir + '/.steam/steam/steamapps/common/World of Warcraft',
     ];
     for (const basePath of possiblePaths) {
-      if (fs.existsSync(basePath)) {
-        const subDirs = ['_retail_', '_classic_', '_ptr_', ''];
-        for (const subDir of subDirs) {
-          const fullPath = path.join(basePath, subDir);
-          if (fs.existsSync(fullPath)) {
-            return fullPath;
-          }
-        }
-        return basePath;
-      }
+      if (fs.existsSync(basePath) && fs.statSync(basePath).isDirectory()) return basePath;
     }
     return null;
   } catch (error) {
@@ -420,110 +495,184 @@ ipcMain.handle('live-tracking:find-wow-path', async (_event, customPath?: string
 });
 
 // Pixel Bridge: Start
+function getPrimaryDisplayPixelSize(): { width: number; height: number } {
+  const { size, scaleFactor } = screen.getPrimaryDisplay();
+  return {
+    width: Math.round(size.width * scaleFactor),
+    height: Math.round(size.height * scaleFactor)
+  };
+}
+
 ipcMain.handle('live-tracking:pixel:start', async (_event, config: any) => {
   try {
     if (pixelCaptureInterval) {
       clearInterval(pixelCaptureInterval);
+      pixelCaptureInterval = null;
     }
-    const sources = await desktopCapturer.getSources({ 
-      types: ['window'], 
-      thumbnailSize: { width: 1920, height: 1080 } 
+    pixelCaptureWindowId = null;
+    const windowId = String(config.windowId || '');
+    if (!windowId) throw new Error('WoW window ID is required for pixel capture');
+
+    const thumbnailSize = getPrimaryDisplayPixelSize();
+    console.log(`[Pixel Bridge] Primary display: ${thumbnailSize.width}x${thumbnailSize.height}.`);
+    const sources = await desktopCapturer.getSources({
+      types: ['window'],
+      thumbnailSize
     });
-    let targetSource: DesktopCapturerSource | null = null;
-    if (config.windowId) {
-      for (const source of sources) {
-        if (source.id === config.windowId || source.id.includes(config.windowId.toString())) {
-          targetSource = source;
-          break;
-        }
-      }
-    }
-    if (!targetSource && sources.length > 0) {
-      targetSource = sources[0];
-    }
+    const targetSource = sources.find(source => source.id === windowId);
     if (!targetSource) {
-      throw new Error('No suitable window source found for pixel capture');
+      throw new Error(`WoW window source not found: ${windowId}`);
     }
-    wowWindow = targetSource as any;
-    pixelCaptureInterval = setInterval(async () => {
+
+    pixelCaptureWindowId = targetSource.id;
+    const captureWindowId = targetSource.id;
+    let captureInProgress = false;
+    let missingSourceLogged = false;
+    let frameDetected = false;
+    let noFrameLogged = false;
+    let lastCaptureError: string | null = null;
+    const captureStartedAt = Date.now();
+    const capture = async () => {
+      if (captureInProgress || pixelCaptureWindowId !== captureWindowId) return;
+      captureInProgress = true;
       try {
-        const position = await capturePixelPosition(targetSource!, config);
+        const currentSources = await desktopCapturer.getSources({
+          types: ['window'],
+          thumbnailSize: getPrimaryDisplayPixelSize()
+        });
+        if (pixelCaptureWindowId !== captureWindowId) return;
+        const currentSource = currentSources.find(source => source.id === captureWindowId);
+        if (!currentSource) {
+          if (!missingSourceLogged) {
+            console.warn('Pixel capture cannot find the WoW window; waiting for it to become available.');
+            missingSourceLogged = true;
+          }
+          return;
+        }
+        missingSourceLogged = false;
+        const position = capturePixelPosition(currentSource, config);
+        lastCaptureError = null;
         if (position && mainWindow) {
+          if (!frameDetected) {
+            frameDetected = true;
+            console.log('[Pixel Bridge] Addon frame detected; position and PvP counters are being read.');
+          }
+          noFrameLogged = false;
           mainWindow.webContents.send('live-tracking:position', position);
+        } else if (!frameDetected && !noFrameLogged && Date.now() - captureStartedAt >= 5000) {
+          noFrameLogged = true;
+          console.warn('[Pixel Bridge] No addon frame detected yet. Confirm the addon is loaded and visible in WoW.');
         }
       } catch (error) {
-        console.error('Pixel capture error:', error);
+        const message = error instanceof Error ? error.message : String(error);
+        if (message !== lastCaptureError) {
+          console.error('[Pixel Bridge] Capture error:', error);
+          lastCaptureError = message;
+        }
+      } finally {
+        captureInProgress = false;
       }
-    }, config.intervalMs || 200);
-    return { success: true };
+    };
+
+    console.log(`Pixel bridge started for "${targetSource.name}" (${config.intervalMs || 200}ms interval).`);
+    await capture();
+    pixelCaptureInterval = setInterval(() => { void capture(); }, config.intervalMs || 200);
+    return { success: true, windowId: targetSource.id };
   } catch (error) {
     console.error('Failed to start pixel bridge:', error);
     throw error;
   }
 });
 
-async function capturePixelPosition(source: DesktopCapturerSource, config: any): Promise<any | null> {
-  try {
-    const { BrowserWindow } = require('electron');
-    const captureWindow = new (require('electron').BrowserWindow)({
-      width: 1,
-      height: 1,
-      show: false,
-      webPreferences: { offscreen: true }
-    });
-    await captureWindow.loadURL(source.id);
-    await new Promise(resolve => setTimeout(resolve, 100));
-    const image = await captureWindow.webContents.capturePage({
-      x: config.captureRegion?.x || 0,
-      y: config.captureRegion?.y || 0,
-      width: config.captureRegion?.width || 4,
-      height: config.captureRegion?.height || 1
-    });
-    captureWindow.close();
-    const pixels = image.toBitmap();
-    const pixelData = [];
-    for (let i = 0; i < 4; i++) {
-      const offset = i * 4;
-      const r = pixels[offset];
-      const g = pixels[offset + 1];
-      const b = pixels[offset + 2];
-      pixelData.push({ r, g, b });
+function capturePixelPosition(source: DesktopCapturerSource, config: any): any | null {
+  const image = source.thumbnail;
+  const { width, height } = image.getSize();
+  const bitmap = image.toBitmap();
+  const region = config.captureRegion || { x: 0, y: 0 };
+  const tolerance = Math.max(0, config.colorTolerance ?? 2);
+  const isMarker = (x: number, y: number): boolean => {
+    const offset = (y * width + x) * 4;
+    return Math.abs(bitmap[offset + 1] - 0xa7) <= tolerance &&
+      Math.abs(bitmap[offset] - 0x51) <= tolerance;
+  };
+  let markerX = -1;
+  let markerY = -1;
+  const scanStartX = Math.max(0, Math.floor(region.x || 0));
+  const scanStartY = Math.max(0, Math.floor(region.y || 0));
+  const scanEndX = Math.min(width, scanStartX + 512);
+  const scanEndY = Math.min(height, scanStartY + 512);
+  search: for (let y = scanStartY; y < scanEndY; y++) {
+    for (let x = scanStartX; x < scanEndX; x++) {
+      if (isMarker(x, y)) {
+        markerX = x;
+        markerY = y;
+        break search;
+      }
     }
-    const layout = config.pixelLayout || { mapIdPixels: [0, 1], hashPixels: [2, 3] };
-    const mapIdHigh = pixelData[layout.mapIdPixels[0]]?.r || 0;
-    const mapIdLow = pixelData[layout.mapIdPixels[1]]?.r || 0;
-    const mapId = (mapIdHigh << 8) | mapIdLow;
-    const hashHigh = pixelData[layout.hashPixels[0]]?.r || 0;
-    const hashLow = pixelData[layout.hashPixels[1]]?.r || 0;
-    const hash = (hashHigh << 8) | hashLow;
-    const tolerance = config.colorTolerance || 2;
-    let confidence = 1.0;
-    const nonZero = pixelData.filter(p => p.r > tolerance || p.g > tolerance || p.b > tolerance).length;
-    if (nonZero === 0) confidence = 0;
-    if (confidence < (config.confidenceThreshold || 0.95)) {
-      return null;
-    }
-    return {
-      mapId,
-      x: hash & 0xFFFF,
-      y: (hash >> 16) & 0xFFFF,
-      rawX: 0,
-      rawY: 0,
-      zone: '',
-      subZone: '',
-      playerName: '',
-      realm: '',
-      faction: '',
-      level: 0,
-      class: '',
-      timestamp: Date.now(),
-      source: 'pixel',
-      confidence
-    };
-  } catch (error) {
-    console.error('Capture pixel position error:', error);
+  }
+  if (markerX < 0) return null;
+
+  let tileWidth = 0;
+  while (markerX + tileWidth < width && isMarker(markerX + tileWidth, markerY)) tileWidth++;
+  let tileHeight = 0;
+  while (markerY + tileHeight < height &&
+    isMarker(markerX + Math.floor(tileWidth / 2), markerY + tileHeight)) tileHeight++;
+  if (tileWidth === 0 || tileHeight === 0) return null;
+
+  const pixelData: Array<{ r: number; g: number; b: number }> = [];
+  for (let i = 0; i < 6; i++) {
+    const x = markerX - 5 * tileWidth + i * tileWidth + Math.floor(tileWidth / 2);
+    const y = markerY + Math.floor(tileHeight / 2);
+    if (x >= width || y >= height) return null;
+    const offset = (y * width + x) * 4;
+    pixelData.push({
+      r: bitmap[offset + 2],
+      g: bitmap[offset + 1],
+      b: bitmap[offset]
+    });
+  }
+
+  if (
+    Math.abs(pixelData[5].g - 0xa7) > tolerance ||
+    Math.abs(pixelData[5].b - 0x51) > tolerance
+  ) {
     return null;
   }
+
+  const mapId = pixelData[0].r * 256 + pixelData[1].r;
+  const x = pixelData[2].r * 256 + pixelData[3].r;
+  const y = pixelData[4].r * 256 + pixelData[5].r;
+  const pixelDeathCount = pixelData[0].b * 256 + pixelData[1].g;
+  const pixelKillCount = pixelData[1].b * 256 + pixelData[2].g;
+  const continentCode = pixelData[2].b;
+  const continentX = (pixelData[3].g * 256 + pixelData[3].b) / 65535;
+  const continentY = (pixelData[4].g * 256 + pixelData[4].b) / 65535;
+  const rawX = x / 65535;
+  const rawY = y / 65535;
+
+  return {
+    mapId,
+    x,
+    y,
+    rawX,
+    rawY,
+    zone: '',
+    subZone: '',
+    playerName: '',
+    realm: '',
+    faction: 'contested',
+    level: 0,
+    class: '',
+    timestamp: Date.now(),
+    source: 'pixel',
+    confidence: 1,
+    pixelKillCount,
+    pixelDeathCount,
+    continentKey: continentCode === 1 ? 'kalimdor' : continentCode === 2 ? 'azeroth' : undefined,
+    continentX: continentCode === 1 || continentCode === 2 ? continentX : undefined,
+    continentY: continentCode === 1 || continentCode === 2 ? continentY : undefined,
+    isDead: pixelData[0].g > 127
+  };
 }
 
 ipcMain.handle('live-tracking:pixel:stop', async (_event, config: any) => {
@@ -531,54 +680,76 @@ ipcMain.handle('live-tracking:pixel:stop', async (_event, config: any) => {
     clearInterval(pixelCaptureInterval);
     pixelCaptureInterval = null;
   }
-  wowWindow = null;
+  pixelCaptureWindowId = null;
   return { success: true };
 });
 
 ipcMain.handle('live-tracking:pixel:capture', async (_event, config: any) => {
-  if (wowWindow) {
+  if (pixelCaptureWindowId) {
     return { success: true };
   }
   return { success: false, error: 'No active pixel capture' };
 });
 
-ipcMain.handle('live-tracking:pixel:test', async () => {
+ipcMain.handle('live-tracking:pixel:test', async (_event, config: any = {}) => {
   try {
-    const sources = await desktopCapturer.getSources({ 
-      types: ['window'], 
-      thumbnailSize: { width: 100, height: 100 } 
+    const sources = await desktopCapturer.getSources({
+      types: ['window'],
+      thumbnailSize: getPrimaryDisplayPixelSize()
     });
-    const wowSources = sources.filter(s => 
-      s.name.includes('World of Warcraft') || 
-      s.name.includes('WoW') ||
-      s.name.includes('WOW')
+    const source = sources.find(candidate =>
+      ['World of Warcraft', 'WoW', 'WOW'].some(pattern => candidate.name.includes(pattern))
     );
-    return wowSources.length > 0;
-  } catch {
+    if (!source) return false;
+    return capturePixelPosition(source, {
+      captureRegion: config.captureRegion || { x: 0, y: 0 },
+      colorTolerance: config.colorTolerance ?? 2
+    }) !== null;
+  } catch (error) {
+    console.error('[Pixel Bridge] Connection test failed:', error);
     return false;
   }
 });
+
+async function resolveWowChatLogPath(config: any): Promise<string> {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const configuredDirectory = config.wowGameDirectory;
+  if (!configuredDirectory || !fs.existsSync(configuredDirectory) || !fs.statSync(configuredDirectory).isDirectory()) {
+    throw new Error('WoW game directory not found. Browse to the directory containing _retail_ or _forever_.');
+  }
+  if (typeof config.logPath !== 'string' || !config.logPath) {
+    throw new Error('A WoW chat log path is required.');
+  }
+
+  const selectedPath = path.resolve(configuredDirectory);
+  const selectedFolder = path.basename(selectedPath).toLowerCase();
+  const wowGameDirectory = selectedFolder === '_retail_' || selectedFolder === '_forever_'
+    ? path.dirname(selectedPath)
+    : selectedPath;
+  const gameFolder = config.wowGameType === 'forever' ? '_forever_' : '_retail_';
+  const logPath = path.isAbsolute(config.logPath)
+    ? config.logPath
+    : path.join(wowGameDirectory, gameFolder, config.logPath);
+  if (!fs.existsSync(logPath) || !fs.statSync(logPath).isFile()) {
+    throw new Error(`WoW chat log not found at "${logPath}". Enable /chatlog in WoW and try again.`);
+  }
+  return logPath;
+}
 
 // Chat Log Bridge
 ipcMain.handle('live-tracking:chatlog:start', async (_event, config: any) => {
   try {
     if (chatLogPollInterval) {
       clearInterval(chatLogPollInterval);
+      chatLogPollInterval = null;
     }
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    
-    // Resolve log path: if wowGameDirectory is provided, use it as base
-    let logPath = config.logPath;
-    if (config.wowGameDirectory && !path.isAbsolute(logPath)) {
-      logPath = path.join(config.wowGameDirectory, logPath);
-    }
-    chatLogFilePath = logPath;
+    chatLogFilePath = '';
     chatLogLastPosition = 0;
-    if (!fs.existsSync(chatLogFilePath)) {
-      fs.writeFileSync(chatLogFilePath, '');
-    }
-    const stats = fs.statSync(chatLogFilePath);
+    const fs = await import('node:fs');
+    const logPath = await resolveWowChatLogPath(config);
+    chatLogFilePath = logPath;
+    const stats = fs.statSync(logPath);
     chatLogLastPosition = stats.size;
     const regex = new RegExp(config.parseRegex);
     chatLogPollInterval = setInterval(() => {
@@ -642,19 +813,10 @@ ipcMain.handle('live-tracking:chatlog:poll', async () => {
   return { success: true };
 });
 
-ipcMain.handle('live-tracking:chatlog:test', async () => {
+ipcMain.handle('live-tracking:chatlog:test', async (_event, config: any) => {
   try {
-    const fs = await import('node:fs');
-    const homeDir = app.getPath('home');
-    const possiblePaths = [
-      homeDir + '/Games/World of Warcraft/Logs/WoWChatLog.txt',
-      homeDir + '/Program Files (x86)/World of Warcraft/Logs/WoWChatLog.txt',
-      homeDir + '/Applications/World of Warcraft/Logs/WoWChatLog.txt',
-    ];
-    for (const p of possiblePaths) {
-      if (fs.existsSync(p)) return true;
-    }
-    return false;
+    await resolveWowChatLogPath(config);
+    return true;
   } catch {
     return false;
   }

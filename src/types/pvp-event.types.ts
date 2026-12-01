@@ -30,7 +30,7 @@ export interface PvPEvent {
   timestamp: number;
   zoneId: string;
   zoneName: string;
-  continent: ContinentType;
+  continent: ContinentType | 'Unknown';
   subZone?: string;
   
   // Victim (always the tracked player for deaths, target for kills)

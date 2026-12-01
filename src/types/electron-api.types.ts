@@ -23,6 +23,8 @@ export interface ElectronIpcRenderer {
 
 export interface ElectronDatabaseApi {
   initialize(): Promise<{ success: boolean }>;
+  getSetting(key: string): Promise<string | undefined>;
+  setSetting(key: string, value: string): Promise<{ success: boolean }>;
   addEvent(event: any): Promise<{ success: boolean; id: string }>;
   addEvents(events: any[]): Promise<{ success: boolean; count: number }>;
   getAllEvents(): Promise<any[]>;
@@ -49,6 +51,7 @@ export interface ElectronApi {
   openExternal(url: string): Promise<void>;
   showItemInFolder(path: string): void;
   openPath(path: string): Promise<void>;
+  selectWowDirectory(): Promise<string | null>;
 }
 
 declare global {

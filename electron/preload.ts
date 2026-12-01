@@ -30,10 +30,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url: string) => ipcRenderer.invoke('shell:open-external', url),
   showItemInFolder: (path: string) => ipcRenderer.invoke('shell:show-item-in-folder', path),
   openPath: (path: string) => ipcRenderer.invoke('shell:open-path', path),
+  selectWowDirectory: () => ipcRenderer.invoke('dialog:select-wow-directory'),
   
   // Database API (main process)
   database: {
     initialize: () => ipcRenderer.invoke('db:initialize'),
+    getSetting: (key: string) => ipcRenderer.invoke('db:getSetting', key),
+    setSetting: (key: string, value: string) => ipcRenderer.invoke('db:setSetting', key, value),
     addEvent: (event: any) => ipcRenderer.invoke('db:addEvent', event),
     addEvents: (events: any[]) => ipcRenderer.invoke('db:addEvents', events),
     getAllEvents: () => ipcRenderer.invoke('db:getAllEvents'),

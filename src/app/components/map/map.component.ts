@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
   signal,
@@ -12,9 +13,12 @@ import {
   effect
 } from '@angular/core';
 import * as L from 'leaflet';
+import { Subscription } from 'rxjs';
 import { MinimapLayerService } from './minimap-layer.service';
 import { DebugGridComponent } from './debug-grid.component';
 import { AppLoaderComponent } from '../app-loader/app-loader.component';
+import { PlayerPositionMarkerComponent } from './player-position-marker.component';
+import { LiveTrackingService } from '../../services/live-tracking.service';
 import { AzerothZone, FactionType, ViewType } from '../../models/zone.model';
 import {
   getShortZoneName,
@@ -32,16 +36,16 @@ import type { ContinentKey } from '../../../types/map.types';
 @Component({
   selector: 'app-map',
   standalone: true,
-  imports: [DebugGridComponent, AppLoaderComponent],
+  imports: [DebugGridComponent, AppLoaderComponent, PlayerPositionMarkerComponent],
   templateUrl: './map.component.html',
   styleUrls: ['./map.component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MapComponent implements AfterViewInit, OnDestroy {
+  private readonly liveTracking = inject(LiveTrackingService);
   zones = input.required<AzerothZone[]>();
   selectedZoneId = input.required<string>();
   visibleZoneIds = input.required<Set<string>>();
-  terrainOpacity = input(0.9);
   debugMode = input(false);
   /** Toggle to show/hide zone overlays (polygons, hotspots, capitals) */
   showZoneOverlays = signal(true);
@@ -60,7 +64,10 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   isLoadingTiles = signal(true);
   /** Whether initial load is complete */
   initialLoadComplete = signal(false);
+  /** Percentage of initial map textures loaded and drawn */
+  loadingProgress = signal(0);
   private loaderFadeTimeout: ReturnType<typeof setTimeout> | null = null;
+  private loadingProgressSubscription: Subscription | null = null;
   
   private tileLayer: L.GridLayer | null = null;
   private zoneLayers: Map<string, L.Polygon> = new Map();
@@ -70,6 +77,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   /** Always 'world' - the unified map shows both continents, no layer switching. */
   currentContinent = signal<ContinentKey>('world');
+  readonly trackedPosition = this.liveTracking.lastPosition;
+  readonly pixelTrackingConnected = computed(() => {
+    const status = this.liveTracking.statusSignal();
+    return status.pixelBridgeConnected && status.currentMethod === 'pixel';
+  });
 
   constructor(private minimapLayerService: MinimapLayerService) {
     // Re-create zone layers when showZoneOverlays changes
@@ -81,10 +93,15 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
+    this.loadingProgressSubscription = this.minimapLayerService.loadingProgress.subscribe(progress => {
+      this.loadingProgress.set(progress);
+    });
     this.initMap();
   }
 
   ngOnDestroy(): void {
+    this.loadingProgressSubscription?.unsubscribe();
+    this.loadingProgressSubscription = null;
     this.destroyMap();
   }
 
@@ -115,7 +132,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     
     // Create layer but DON'T add to map yet - wait for fitAll to set correct view
     this.tileLayer = this.minimapLayerService.createLayer({
-      continent: 'world', opacity: this.terrainOpacity(),
+      continent: 'world', opacity: 0.9,
       minZoom: 0, maxZoom: 9
     });
     
@@ -137,6 +154,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
           requestAnimationFrame(() => {
             if (this.map !== map || this.initialLoadComplete()) return;
 
+            this.loadingProgress.set(100);
             this.initialLoadComplete.set(true);
             this.loaderFadeTimeout = setTimeout(() => {
               if (this.map === map) {
@@ -299,10 +317,6 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     const zoom = Number((event.target as HTMLInputElement).value);
     this.currentZoom.set(zoom);
     this.map?.setZoom(zoom);
-  }
-
-  onTerrainOpacityChange(value: number): void {
-    if (this.tileLayer) this.tileLayer.setOpacity(value);
   }
 
   selectZone(zone: AzerothZone): void {

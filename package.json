@@ -8,10 +8,11 @@
     "start": "ng serve --project black-world-pvp-atlas",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "electron:build": "npm run build && node esbuild.electron.config.js",
-    "electron:build:dev": "npm run build && node esbuild.electron.config.js --dev",
+    "electron:rebuild-native": "electron-builder install-app-deps",
+    "electron:build": "npm run electron:rebuild-native && npm run build && node esbuild.electron.config.js",
+    "electron:build:dev": "npm run electron:rebuild-native && npm run build && node esbuild.electron.config.js --dev",
     "electron": "npm run electron:build && electron .",
-    "electron:dev": "concurrently \"npm run start\" \"wait-on http://localhost:4200 && electron .\"",
+    "electron:dev": "npm run electron:rebuild-native && node esbuild.electron.config.js --dev && concurrently \"npm run start\" \"wait-on http://localhost:4200 && electron . --dev\"",
     "electron:pack": "npm run electron:build && electron-builder --dir",
     "electron:dist": "npm run electron:build && electron-builder"
   },
@@ -68,6 +69,10 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "src/icons/atlas-icon.ico",
+        "to": "icons/atlas-icon.ico"
       }
     ],
     "win": {

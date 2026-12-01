@@ -36,18 +36,6 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-      <div class="opacity-slider-container">
-        <label>Terrain</label>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          [value]="terrainOpacity()"
-          (input)="onTerrainOpacityInput($event)"
-          title="Terrain Opacity">
-      </div>
-
       <button
         type="button"
         (click)="pvpEventsToggle.emit()"

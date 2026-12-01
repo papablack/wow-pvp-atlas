@@ -4,6 +4,7 @@
     [isLoading]="isLoadingTiles()"
     [isFadingOut]="initialLoadComplete() && !isLoadingTiles()"
     [loadingText]="'Loading World Map Textures...'"
+    [loadingProgress]="loadingProgress()"
   ></app-loader>
 
   <div class="absolute top-3 left-3 z-[1000] flex flex-col items-start gap-2 bg-[#0b0e14]/90 backdrop-blur-sm border border-[#4a3b22] rounded-lg p-2 shadow-lg">
@@ -63,6 +64,11 @@
     class="flex-1 w-full h-full flex items-center justify-center bg-[#070b14] cursor-grab active:cursor-grabbing overflow-hidden"
     #mapContainer>
   </div>
+
+  <app-player-position-marker
+    [map]="map"
+    [position]="trackedPosition()"
+    [pixelConnected]="pixelTrackingConnected()" />
 
   @if (mapInitialized()) {
     <app-debug-grid

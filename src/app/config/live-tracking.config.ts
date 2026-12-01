@@ -1,6 +1,6 @@
 import type { LiveTrackingConfig, LiveTrackingMethod, LivePosition, LiveTrackingStatus } from '../../types/live-tracking.types';
 
-export type { LiveTrackingConfig, LiveTrackingMethod, LivePosition, LiveTrackingStatus } from '../../types/live-tracking.types';
+export type { LiveTrackingConfig, LiveTrackingMethod, LivePosition, LiveTrackingStatus, WowGameType } from '../../types/live-tracking.types';
 
 export const DEFAULT_LIVE_TRACKING_CONFIG: LiveTrackingConfig = {
   enabled: true,
@@ -8,12 +8,10 @@ export const DEFAULT_LIVE_TRACKING_CONFIG: LiveTrackingConfig = {
   fallbackToChatLog: true,
   
   pixelBridge: {
-    captureRegion: { x: 0, y: 0, width: 4, height: 1 },
+    captureRegion: { x: 0, y: 0, width: 24, height: 4 },
     pixelLayout: {
-      count: 4,
-      encoding: 'uint16_red_only',
-      mapIdPixels: [0, 1],
-      hashPixels: [2, 3]
+      count: 6,
+      encoding: 'rgb_protocol_v1'
     },
     captureIntervalMs: 200,
     colorTolerance: 2,
@@ -38,5 +36,6 @@ export const DEFAULT_LIVE_TRACKING_CONFIG: LiveTrackingConfig = {
     classPatterns: ['GxWindowClass', 'GxWindowClassD3D']
   },
 
-  wowGameDirectory: ''
+  wowGameDirectory: '',
+  wowGameType: 'retail'
 };

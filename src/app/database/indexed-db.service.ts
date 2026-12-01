@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 
 const DB_NAME = 'AzerothWorldPvPAtlas';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'pvp_events';
+const SETTINGS_STORE_NAME = 'app_settings';
 
 export interface PvPEventEntity {
   id: string;
@@ -95,6 +96,9 @@ export class IndexedDBService {
             store.createIndex('victimName', 'victim.name', { unique: false });
             store.createIndex('opponentName', 'opponent.name', { unique: false });
           }
+          if (!db.objectStoreNames.contains(SETTINGS_STORE_NAME)) {
+            db.createObjectStore(SETTINGS_STORE_NAME, { keyPath: 'key' });
+          }
         };
       }).catch(error => {
         this.initPromise = null;
@@ -114,14 +118,15 @@ export class IndexedDBService {
 
   private async transact<T>(
     mode: IDBTransactionMode,
-    operation: (store: IDBObjectStore) => T
+    operation: (store: IDBObjectStore) => T,
+    storeName = STORE_NAME
   ): Promise<T> {
     const db = await this.ensureDb();
     return new Promise<T>((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, mode);
+      const transaction = db.transaction(storeName, mode);
       let result: T;
       try {
-        result = operation(transaction.objectStore(STORE_NAME));
+        result = operation(transaction.objectStore(storeName));
       } catch (error) {
         transaction.abort();
         reject(error);
@@ -134,11 +139,14 @@ export class IndexedDBService {
     });
   }
 
-  private async query<T>(requestFactory: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  private async query<T>(
+    requestFactory: (store: IDBObjectStore) => IDBRequest<T>,
+    storeName = STORE_NAME
+  ): Promise<T> {
     const db = await this.ensureDb();
     return new Promise<T>((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readonly');
-      const request = requestFactory(transaction.objectStore(STORE_NAME));
+      const transaction = db.transaction(storeName, 'readonly');
+      const request = requestFactory(transaction.objectStore(storeName));
       let result: T;
       request.onsuccess = () => { result = request.result; };
       request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'));
@@ -146,6 +154,22 @@ export class IndexedDBService {
       transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'));
       transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
     });
+  }
+
+  async getSetting(key: string): Promise<string | undefined> {
+    const setting = await this.query<{ key: string; value: string } | undefined>(
+      store => store.get(key) as IDBRequest<{ key: string; value: string } | undefined>,
+      SETTINGS_STORE_NAME
+    );
+    return setting?.value;
+  }
+
+  async setSetting(key: string, value: string): Promise<{ success: boolean }> {
+    await this.transact('readwrite', store => {
+      store.put({ key, value });
+      return undefined;
+    }, SETTINGS_STORE_NAME);
+    return { success: true };
   }
 
   async addEvent(event: PvPEventEntity): Promise<{ success: boolean; id: string }> {
