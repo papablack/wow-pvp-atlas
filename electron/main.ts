@@ -163,7 +163,7 @@ function createWindow(): void {
     mainWindow.loadURL('http://localhost:4200');
     mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
-    mainWindow.loadFile(join(__dirname, '../dist/black-world-pvp-atlas/browser/index.html'));
+    mainWindow.loadFile(join(__dirname, '../black-world-pvp-atlas/browser/index.html'));
   }
 
   mainWindow.once('ready-to-show', () => {

@@ -137,8 +137,8 @@ export class MinimapLayerService {
 
   /**
    * Load a minimap texture by LOCAL ADT coordinates:
-   *   kalimdor (tx,ty) -> /textures/kalimdor/mapXX_YY.png
-   *   azeroth  (tx,ty) -> /textures/azeroth/mapXX_YY.png
+   *   kalimdor (tx,ty) -> textures/kalimdor/mapXX_YY.png
+   *   azeroth  (tx,ty) -> textures/azeroth/mapXX_YY.png
    */
   loadTileImage(continent: 'kalimdor' | 'azeroth', tx: number, ty: number): Promise<HTMLImageElement | null> {
     const key = `${continent}:${tx}_${ty}`;
@@ -171,7 +171,7 @@ export class MinimapLayerService {
       this.tileLoadStart.next(key);
       this.loadingTiles.add(key);
       this.updateProgress();
-      img.src = `/textures/${continent}/map${formatTileCoord(tx)}_${formatTileCoord(ty)}.png`;
+      img.src = `textures/${continent}/map${formatTileCoord(tx)}_${formatTileCoord(ty)}.png`;
     });
     this.imageCache.set(key, promise);
     return promise;

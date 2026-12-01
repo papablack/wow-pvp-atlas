@@ -157,7 +157,7 @@ export function formatTileCoord(coord: number): string {
  * Generate tile URL for a continent
  */
 export function getTileUrl(continent: ContinentKey, tileX: number, tileY: number): string {
-  return `/textures/${continent}/map${formatTileCoord(tileX)}_${formatTileCoord(tileY)}.png`;
+  return `textures/${continent}/map${formatTileCoord(tileX)}_${formatTileCoord(tileY)}.png`;
 }
 
 /**

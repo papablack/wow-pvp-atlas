@@ -60,24 +60,18 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   isLoadingTiles = signal(true);
   /** Whether initial load is complete */
   initialLoadComplete = signal(false);
+  private loaderFadeTimeout: ReturnType<typeof setTimeout> | null = null;
   
   private tileLayer: L.GridLayer | null = null;
   private zoneLayers: Map<string, L.Polygon> = new Map();
   private hotspotMarkers: Map<string, L.CircleMarker> = new Map();
   private capitalMarkers: Map<string, L.Marker> = new Map();
   private mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
-  private loadingSub: any = null;
 
   /** Always 'world' - the unified map shows both continents, no layer switching. */
   currentContinent = signal<ContinentKey>('world');
 
-  private allTilesRenderedSub: any = null;
-
   constructor(private minimapLayerService: MinimapLayerService) {
-    // Note: loadingProgress signal removed - loader now only uses allTilesRendered
-    // The effect below is kept for reference but no longer needed since allTilesRendered
-    // subscription in initMap handles hiding the loader
-    
     // Re-create zone layers when showZoneOverlays changes
     effect(() => {
       if (this.mapInitialized()) {
@@ -127,38 +121,32 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     
     this.createZoneLayers();
 
-    
-
-    // Subscribe to allTilesRendered - only hide loader when all tiles are drawn on canvas
-    this.allTilesRenderedSub = this.minimapLayerService.allTilesRendered.subscribe(() => {
-      if (!this.initialLoadComplete()) {
-        this.initialLoadComplete.set(true);
-        setTimeout(() => {
-          this.isLoadingTiles.set(false);
-        }, 500);
-      }
-    });
-
-    // True fallback: if allTilesRendered never emits (e.g., all tiles error/empty),
-    // hide loader after 8 seconds. This is a safety net, not the primary path.
-    setTimeout(() => {
-      if (this.isLoadingTiles() && !this.initialLoadComplete()) {
-        this.initialLoadComplete.set(true);
-        setTimeout(() => {
-          this.isLoadingTiles.set(false);
-        }, 500);
-      }
-    }, 8000); // 8 second safety net only
-
     // Fit the whole unified world (both continents) on startup FIRST - NO ANIMATION
     this.fitAll(false);
     
     // Wait for moveend to ensure viewport is settled, then start initial load mode
     this.map.once('moveend', () => {
-      // Trigger initial load mode (count=0) - service will track actual tiles rendered
+      // Reset the service's tile progress tracking for the initial view.
       this.minimapLayerService.setViewTileCount(0);
       
-      // Add layer to map - tiles will render and service will track them
+      // Leaflet emits "load" after every tile's canvas has finished drawing.
+      const map = this.map!;
+      this.tileLayer!.once('load', () => {
+        // Let the completed canvases reach the screen before fading the loader.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (this.map !== map || this.initialLoadComplete()) return;
+
+            this.initialLoadComplete.set(true);
+            this.loaderFadeTimeout = setTimeout(() => {
+              if (this.map === map) {
+                this.isLoadingTiles.set(false);
+              }
+              this.loaderFadeTimeout = null;
+            }, 500);
+          });
+        });
+      });
       this.tileLayer!.addTo(this.map!);
     });
 
@@ -171,13 +159,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.mapInitialized.set(false);
     this.isLoadingTiles.set(true);
     this.initialLoadComplete.set(false);
-    if (this.loadingSub) {
-      this.loadingSub.unsubscribe();
-      this.loadingSub = null;
-    }
-    if (this.allTilesRenderedSub) {
-      this.allTilesRenderedSub.unsubscribe();
-      this.allTilesRenderedSub = null;
+    if (this.loaderFadeTimeout !== null) {
+      clearTimeout(this.loaderFadeTimeout);
+      this.loaderFadeTimeout = null;
     }
     if (this.map) { this.map.remove(); this.map = null; }
     this.zoneLayers.clear();
