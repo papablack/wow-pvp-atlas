@@ -4,6 +4,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PvPEventService } from '../../services/pvp-event.service';
+import { LiveTrackingService } from '../../services/live-tracking.service';
 import { PvPEvent, PlayerClass, PvPEventFilters, PvPEventType, FactionType } from '../../models/pvp-event.model';
 
 @Component({
@@ -16,15 +17,23 @@ import { PvPEvent, PlayerClass, PvPEventFilters, PvPEventType, FactionType } fro
 })
 export class PvPEventsPanelComponent {
   private readonly pvpService: PvPEventService = inject(PvPEventService);
-  
+  private readonly liveTrackingService = inject(LiveTrackingService);
+
   // Public accessor for template
   protected pvpEventService = this.pvpService;
+  protected liveTracking = this.liveTrackingService;
 
   // Inputs
   zones = input.required<any[]>();
   
   // Outputs
   closePanel = output<void>();
+
+  // Live tracking settings state
+  readonly showLiveTrackingSettings = signal(false);
+  readonly wowGameDirectory = signal('');
+  readonly testingConnection = signal(false);
+  readonly testResult = signal<{ pixel: boolean; chatlog: boolean } | null>(null);
   
   // Service signals
   readonly events = computed(() => this.pvpService.filteredEvents());
@@ -58,6 +67,8 @@ export class PvPEventsPanelComponent {
 
   ngOnInit(): void {
     this.syncFilters();
+    // Load current wowGameDirectory from config
+    this.wowGameDirectory.set(this.liveTrackingService.getConfig().wowGameDirectory || '');
   }
 
   syncFilters(): void {
@@ -239,6 +250,52 @@ export class PvPEventsPanelComponent {
       this.importResult.set({ success: false, count: 0, message: 'Import failed: ' + (err as Error).message });
     } finally {
       this.isImporting.set(false);
+    }
+  }
+
+  // Make Math and Date available in template
+  protected readonly Math = Math;
+  protected readonly Date = Date;
+
+  // Live Tracking Settings
+  toggleLiveTrackingSettings(): void {
+    this.showLiveTrackingSettings.update(v => !v);
+  }
+
+  onWowGameDirectoryChange(path: string): void {
+    this.wowGameDirectory.set(path);
+    this.liveTrackingService.updateConfig({ wowGameDirectory: path });
+  }
+
+  async testLiveTrackingConnection(): Promise<void> {
+    this.testingConnection.set(true);
+    this.testResult.set(null);
+    try {
+      const result = await this.liveTrackingService.testConnection();
+      this.testResult.set(result);
+    } catch (e) {
+      console.error('Connection test failed:', e);
+    } finally {
+      this.testingConnection.set(false);
+    }
+  }
+
+  async startLiveTracking(): Promise<void> {
+    try {
+      await this.liveTrackingService.start();
+    } catch (e) {
+      console.error('Failed to start live tracking:', e);
+    }
+  }
+
+  async stopLiveTracking(): Promise<void> {
+    await this.liveTrackingService.stop();
+  }
+
+  openWowDirectory(): void {
+    const path = this.wowGameDirectory();
+    if (path && this.liveTracking.electronService().isElectron()) {
+      this.liveTracking.electronService().api()?.showItemInFolder(path);
     }
   }
 }

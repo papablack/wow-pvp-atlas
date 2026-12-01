@@ -1,65 +1,103 @@
 import { Injectable, inject } from '@angular/core';
+import type { ElectronDatabaseApi } from '../../types/electron-api.types';
 import { ElectronService } from '../services/electron.service';
+import { IndexedDBService } from './indexed-db.service';
+
+type DatabaseBackend = ElectronDatabaseApi | IndexedDBService;
 
 @Injectable({ providedIn: 'root' })
 export class DatabaseService {
   private readonly electronService = inject(ElectronService);
+  private readonly indexedDB = inject(IndexedDBService);
+  private backend: DatabaseBackend | null = null;
+  private initPromise: Promise<void> | null = null;
 
-  async initialize(): Promise<void> {
-    const result = await this.electronService.api()?.database?.initialize?.();
-    if (!result?.success) throw new Error('Failed to initialize database');
+  initialize(): Promise<void> {
+    if (!this.initPromise) {
+      this.initPromise = this.initializeBackend().catch(error => {
+        this.initPromise = null;
+        throw error;
+      });
+    }
+    return this.initPromise;
+  }
+
+  private async initializeBackend(): Promise<void> {
+    if (this.electronService.isElectron()) {
+      try {
+        const database = this.electronService.api()?.database;
+        if (!database) throw new Error('Electron database API is not available');
+        const result = await database.initialize();
+        if (!result.success) throw new Error('Failed to initialize SQLite database');
+        this.backend = database;
+        return;
+      } catch (error) {
+        console.warn('Electron DB failed, falling back to IndexedDB:', error);
+      }
+    }
+
+    await this.indexedDB.initialize();
+    this.backend = this.indexedDB;
+  }
+
+  private async getBackend(): Promise<DatabaseBackend> {
+    await this.initialize();
+    if (!this.backend) throw new Error('Database backend was not initialized');
+    return this.backend;
   }
 
   async addEvent(event: any): Promise<void> {
-    const result = await this.electronService.api()?.database?.addEvent?.(event);
+    const result = await (await this.getBackend()).addEvent(event);
     if (!result?.success) throw new Error('Failed to add event');
   }
 
   async addEvents(events: any[]): Promise<void> {
-    const result = await this.electronService.api()?.database?.addEvents?.(events);
+    const result = await (await this.getBackend()).addEvents(events);
     if (!result?.success) throw new Error('Failed to add events');
   }
 
   async getAllEvents(): Promise<any[]> {
-    return await this.electronService.api()?.database?.getAllEvents?.() || [];
+    return (await this.getBackend()).getAllEvents();
   }
 
   async getFilteredEvents(filters: any): Promise<any[]> {
-    return await this.electronService.api()?.database?.getFilteredEvents?.(filters) || [];
+    return (await this.getBackend()).getFilteredEvents(filters);
   }
 
   async getEventById(id: string): Promise<any | null> {
-    return await this.electronService.api()?.database?.getEventById?.(id) || null;
+    return (await this.getBackend()).getEventById(id);
   }
 
   async removeEvent(id: string): Promise<void> {
-    const result = await this.electronService.api()?.database?.removeEvent?.(id);
+    const result = await (await this.getBackend()).removeEvent(id);
     if (!result?.success) throw new Error('Failed to remove event');
   }
 
   async clearAllEvents(): Promise<void> {
-    const result = await this.electronService.api()?.database?.clearAllEvents?.();
+    const result = await (await this.getBackend()).clearAllEvents();
     if (!result?.success) throw new Error('Failed to clear events');
   }
 
   async getStats(): Promise<any> {
-    return await this.electronService.api()?.database?.getStats?.() || {
-      totalKills: 0, totalDeaths: 0, kdRatio: 0, honorableKills: 0,
-      dishonorableKills: 0, totalHonorGained: 0, favoriteZone: null,
-      favoriteTargetClass: null, mostActiveLevel: null,
-      killsByZone: {}, deathsByZone: {}, killsByClass: {},
-      deathsByClass: {}, killsByLevel: {}, deathsByLevel: {}, timeline: [],
-    };
+    return (await this.getBackend()).getStats();
   }
 
   async exportEvents(): Promise<string> {
-    return await this.electronService.api()?.database?.exportEvents?.() || '[]';
+    return (await this.getBackend()).exportEvents();
   }
 
   async importEvents(json: string): Promise<number> {
-    const result = await this.electronService.api()?.database?.importEvents?.(json);
-    return result?.imported || 0;
+    const result = await (await this.getBackend()).importEvents(json);
+    if (!result?.success) {
+      const error = 'error' in result ? result.error : undefined;
+      throw new Error(typeof error === 'string' ? error : 'Failed to import events');
+    }
+    return result.imported;
   }
 
-  async destroy(): Promise<void> { /* No-op, managed in main process */ }
+  async destroy(): Promise<void> {
+    if (this.backend === this.indexedDB) await this.indexedDB.destroy();
+    this.backend = null;
+    this.initPromise = null;
+  }
 }

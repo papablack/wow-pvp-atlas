@@ -31,7 +31,7 @@ export interface ChatLogBridgeConfig {
   parseRegex: string;
   pollIntervalMs: number;
   maxLinesPerPoll: number;
-  encoding: BufferEncoding;
+  encoding: string; // BufferEncoding type (e.g., 'utf8', 'utf16le', 'ascii', etc.)
 }
 
 export interface LiveTrackingConfig {
@@ -47,6 +47,8 @@ export interface LiveTrackingConfig {
     processPatterns: string[];
     classPatterns: string[];
   };
+  /** Custom WoW installation directory (overrides auto-detection) */
+  wowGameDirectory: string;
 }
 
 export interface LivePosition {

@@ -15,12 +15,134 @@
       </div>
     </div>
     <div class="header-right">
+      <button class="icon-btn" (click)="toggleLiveTrackingSettings()" title="Live Tracking Settings" matTooltip="Live Tracking Settings" [class.active]="showLiveTrackingSettings()">
+        📡
+      </button>
       <button class="icon-btn" (click)="simulateEvents()" title="Simulate Events" matTooltip="Simulate Events">🎲</button>
       <button class="icon-btn" (click)="exportData()" title="Export JSON" matTooltip="Export Events">📤</button>
       <input type="file" accept=".json" (change)="importData($event)" #fileInput hidden>
       <button class="icon-btn" (click)="fileInput.click()" title="Import JSON" matTooltip="Import Events">📥</button>
       <button class="icon-btn danger" (click)="clearAll()" title="Clear All Events" matTooltip="Clear All">🗑</button>
       <button class="icon-btn close-btn" (click)="close()" title="Close" matTooltip="Close">✕</button>
+    </div>
+  </div>
+
+  <!-- Live Tracking Settings Panel -->
+  <div class="live-tracking-settings" *ngIf="showLiveTrackingSettings()">
+    <div class="settings-header">
+      <h3>📡 Live Tracking Settings</h3>
+      <div class="status-indicators">
+        <span class="status-badge" [class.active]="liveTracking.isActive()">
+          {{ liveTracking.isActive() ? '● Active' : '○ Inactive' }}
+        </span>
+        <span class="status-badge" [class.active]="liveTracking.electronService().isElectron()">
+          {{ liveTracking.electronService().isElectron() ? '🖥 Electron' : '🌐 Browser' }}
+        </span>
+      </div>
+    </div>
+
+    <div class="settings-content">
+      <!-- WoW Game Directory -->
+      <div class="setting-group">
+        <label class="setting-label">WoW Game Directory</label>
+        <div class="setting-input-row">
+          <input
+            type="text"
+            [(ngModel)]="wowGameDirectory"
+            (ngModelChange)="onWowGameDirectoryChange($event)"
+            placeholder="e.g. C:\Games\World of Warcraft\_retail_"
+            class="setting-input"
+            title="Path to your WoW installation folder (where Logs/ folder exists)">
+          <button class="btn secondary" (click)="openWowDirectory()" [disabled]="!wowGameDirectory()" title="Open in Explorer">
+            📁 Open
+          </button>
+        </div>
+        <p class="setting-help">
+          Set this if WoW is installed in a non-standard location. This is used to find <code>Logs/WoWChatLog.txt</code> for the Chat Log Bridge.
+          The app auto-detects common locations: <code>~/Games/World of Warcraft</code>, <code>Program Files/World of Warcraft</code>, Steam, Lutris paths.
+        </p>
+      </div>
+
+      <!-- Live Tracking Status -->
+      <div class="setting-group">
+        <label class="setting-label">Live Tracking Status</label>
+        <div class="status-display">
+          <div class="status-item">
+            <span class="status-label">Method:</span>
+            <span class="status-value">{{ liveTracking.currentMethod() }}</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Pixel Bridge:</span>
+            <span class="status-value" [class.connected]="liveTracking.statusSignal().pixelBridgeConnected">
+              {{ liveTracking.statusSignal().pixelBridgeConnected ? '✓ Connected' : '✗ Disconnected' }}
+            </span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Chat Log Bridge:</span>
+            <span class="status-value" [class.connected]="liveTracking.statusSignal().chatLogConnected">
+              {{ liveTracking.statusSignal().chatLogConnected ? '✓ Connected' : '✗ Disconnected' }}
+            </span>
+          </div>
+          <div class="status-item" *ngIf="liveTracking.lastPosition()">
+            <span class="status-label">Last Position:</span>
+            <span class="status-value">
+              Map {{ liveTracking.lastPosition()!.mapId }} ({{ (liveTracking.lastPosition()!.rawX * 100).toFixed(1) }}, {{ (liveTracking.lastPosition()!.rawY * 100).toFixed(1) }})
+              <span class="position-age">[{{ Math.round((Date.now() - liveTracking.lastPosition()!.timestamp) / 1000) }}s ago]</span>
+            </span>
+          </div>
+          <div class="status-item" *ngIf="liveTracking.statusSignal().error">
+            <span class="status-label error">Error:</span>
+            <span class="status-value error">{{ liveTracking.statusSignal().error }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Control Buttons -->
+      <div class="setting-group">
+        <label class="setting-label">Controls</label>
+        <div class="control-buttons">
+          <button class="btn primary" (click)="testLiveTrackingConnection()" [disabled]="testingConnection() || !liveTracking.electronService().isElectron()">
+            {{ testingConnection() ? '🔄 Testing...' : '🔍 Test Connection' }}
+          </button>
+          <button class="btn success" (click)="startLiveTracking()" [disabled]="liveTracking.isActive() || !liveTracking.electronService().isElectron()">
+            ▶ Start Tracking
+          </button>
+          <button class="btn danger" (click)="stopLiveTracking()" [disabled]="!liveTracking.isActive()">
+            ■ Stop Tracking
+          </button>
+        </div>
+      </div>
+
+      <!-- Test Results -->
+      <div class="setting-group" *ngIf="testResult()">
+        <label class="setting-label">Connection Test Results</label>
+        <div class="test-results">
+          <div class="test-item" [class.pass]="testResult()!.pixel" [class.fail]="!testResult()!.pixel">
+            <span class="test-name">Pixel Bridge</span>
+            <span class="test-status">{{ testResult()!.pixel ? '✓ Available' : '✗ Not Available' }}</span>
+          </div>
+          <div class="test-item" [class.pass]="testResult()!.chatlog" [class.fail]="!testResult()!.chatlog">
+            <span class="test-name">Chat Log Bridge</span>
+            <span class="test-status">{{ testResult()!.chatlog ? '✓ Available' : '✗ Not Available' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lua Addon Info -->
+      <div class="setting-group info-box">
+        <h4>📋 Lua Addon Setup (BlackWorldPvPAtlas)</h4>
+        <ol class="setup-steps">
+          <li>Install <code>BlackWorldPvPAtlas</code> addon in <code>Interface/AddOns/</code></li>
+          <li>Run <code>/chatlog</code> in-game to enable chat logging</li>
+          <li>Use <code>/atlas test</code> to verify pixel bridge is working</li>
+          <li>The addon draws 6 pixels at top-left of WoW window encoding position data</li>
+        </ol>
+        <p class="setup-note">
+          <strong>Pixel Bridge:</strong> Requires WoW in Windowed/Borderless mode. Captures pixels from top-left corner (4x1 region).
+          <br>
+          <strong>Chat Log Bridge:</strong> Parses <code>[AZEROTH_ATLAS]</code> messages from WoWChatLog.txt.
+        </p>
+      </div>
     </div>
   </div>
 

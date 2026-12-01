@@ -41,6 +41,11 @@ export class LiveTrackingService {
     return Date.now() - pos.timestamp > this.config().maxPositionAgeMs;
   });
 
+  // Public accessors for template usage
+  readonly electronService = computed(() => this.electron);
+  readonly statusSignal = computed(() => this.status());
+  readonly configSignal = computed(() => this.config());
+
   constructor() {
     this.loadConfig();
     effect(() => { this.saveConfig(this.config()); });
@@ -138,8 +143,6 @@ export class LiveTrackingService {
     }
   }
 
-  private wowWindowId: number | null = null;
-
   private async stopPixelBridge(): Promise<void> {
     if (this.wowWindowId && this.electron.isElectron) {
       try {
@@ -153,13 +156,16 @@ export class LiveTrackingService {
     if (!this.electron.isElectron) return false;
     try {
       const config = this.config().chatLogBridge;
-      const wowPath = await this.findWowInstallPath();
-      if (!wowPath) throw new Error('WoW installation not found');
-      const logPath = `${wowPath}/${config.logPath}`;
+      const wowGameDirectory = this.config().wowGameDirectory;
+      // Pass the wowGameDirectory to the backend so it can resolve the log path
       await this.electron.ipcRenderer.invoke('live-tracking:chatlog:start', {
-        logPath, logPrefix: config.logPrefix, parseRegex: config.parseRegex,
-        pollIntervalMs: config.pollIntervalMs, maxLinesPerPoll: config.maxLinesPerPoll,
-        encoding: config.encoding
+        logPath: config.logPath,
+        logPrefix: config.logPrefix,
+        parseRegex: config.parseRegex,
+        pollIntervalMs: config.pollIntervalMs,
+        maxLinesPerPoll: config.maxLinesPerPoll,
+        encoding: config.encoding,
+        wowGameDirectory: wowGameDirectory || undefined
       });
       return true;
     } catch (error) {
@@ -185,7 +191,8 @@ export class LiveTrackingService {
 
   private async findWowInstallPath(): Promise<string | null> {
     if (!this.electron.isElectron) return null;
-    try { return await this.electron.ipcRenderer.invoke('live-tracking:find-wow-path'); }
+    const wowGameDirectory = this.config().wowGameDirectory;
+    try { return await this.electron.ipcRenderer.invoke('live-tracking:find-wow-path', wowGameDirectory || undefined); }
     catch (e) { console.error('Error finding WoW path:', e); return null; }
   }
 

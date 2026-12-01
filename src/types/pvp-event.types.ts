@@ -45,6 +45,11 @@ export interface PvPEvent {
   honorGained?: number;            // If applicable
   isHonorableKill?: boolean;
   isDishonorableKill?: boolean;
+  deathCoordX?: number;
+  deathCoordY?: number;
+  deathRawX?: number;
+  deathRawY?: number;
+  confidence?: number;
   
   // Source of the event
   source: 'pixel' | 'chatlog' | 'manual' | 'simulation';

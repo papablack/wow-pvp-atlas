@@ -66,7 +66,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     
     // Window detection
     findWindow: (config: any) => ipcRenderer.invoke('live-tracking:find-window', config),
-    findWowPath: () => ipcRenderer.invoke('live-tracking:find-wow-path'),
+    findWowPath: (customPath?: string) => ipcRenderer.invoke('live-tracking:find-wow-path', customPath),
     
     // Event listeners
     onPosition: (callback: (position: any) => void) => {

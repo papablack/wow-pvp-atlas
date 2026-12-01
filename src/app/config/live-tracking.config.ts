@@ -36,5 +36,7 @@ export const DEFAULT_LIVE_TRACKING_CONFIG: LiveTrackingConfig = {
     titlePatterns: ['World of Warcraft', 'WoW', 'WOW'],
     processPatterns: ['Wow.exe', 'Wow-64.exe', 'World of Warcraft.exe'],
     classPatterns: ['GxWindowClass', 'GxWindowClassD3D']
-  }
+  },
+
+  wowGameDirectory: ''
 };

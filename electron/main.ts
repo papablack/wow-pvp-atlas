@@ -100,6 +100,27 @@ let chatLogLastPosition = 0;
 let dataSource: DataSource | null = null;
 let eventRepository: Repository<PvPEventEntity> | null = null;
 
+function toPvPEventEntity(event: any): any {
+  const victim = event.victim ?? {};
+  const opponent = event.opponent ?? {};
+  return {
+    ...event,
+    timestamp: event.timestamp instanceof Date ? event.timestamp : new Date(event.timestamp ?? Date.now()),
+    victimName: event.victimName ?? victim.name,
+    victimClass: event.victimClass ?? victim.class,
+    victimLevel: event.victimLevel ?? victim.level,
+    victimFaction: event.victimFaction ?? victim.faction,
+    victimRealm: event.victimRealm ?? victim.realm,
+    victimGuild: event.victimGuild ?? victim.guild,
+    opponentName: event.opponentName ?? opponent.name,
+    opponentClass: event.opponentClass ?? opponent.class,
+    opponentLevel: event.opponentLevel ?? opponent.level,
+    opponentFaction: event.opponentFaction ?? opponent.faction,
+    opponentRealm: event.opponentRealm ?? opponent.realm,
+    opponentGuild: event.opponentGuild ?? opponent.guild,
+  };
+}
+
 async function initializeDatabase(): Promise<void> {
   if (dataSource?.isInitialized) return;
   
@@ -199,14 +220,14 @@ ipcMain.handle('db:initialize', async () => {
 
 ipcMain.handle('db:addEvent', async (_event, event: any) => {
   await initializeDatabase();
-  const entity = eventRepository!.create(event);
+  const entity = eventRepository!.create(toPvPEventEntity(event));
   await eventRepository!.save(entity);
   return { success: true, id: entity.id };
 });
 
 ipcMain.handle('db:addEvents', async (_event, events: any[]) => {
   await initializeDatabase();
-  const entities = events.map(e => eventRepository!.create(e));
+  const entities = events.map(e => eventRepository!.create(toPvPEventEntity(e)));
   await eventRepository!.save(entities);
   return { success: true, count: entities.length };
 });
@@ -312,7 +333,7 @@ ipcMain.handle('db:exportEvents', async () => {
 
 ipcMain.handle('db:importEvents', async (_event, json: string) => {
   await initializeDatabase();
-  try { const events = JSON.parse(json); if (!Array.isArray(events)) return { success: false, imported: 0 }; let imported = 0; for (const event of events) { const existing = await eventRepository!.findOne({ where: { id: event.id } }); if (!existing) { const entity = eventRepository!.create(event); await eventRepository!.save(entity); imported++; } } return { success: true, imported }; } catch (e) { console.error('Failed to import events:', e); return { success: false, imported: 0, error: String(e) }; }
+  try { const events = JSON.parse(json); if (!Array.isArray(events)) return { success: false, imported: 0 }; let imported = 0; for (const event of events) { const existing = await eventRepository!.findOne({ where: { id: event.id } }); if (!existing) { const entity = eventRepository!.create(toPvPEventEntity(event)); await eventRepository!.save(entity); imported++; } } return { success: true, imported }; } catch (e) { console.error('Failed to import events:', e); return { success: false, imported: 0, error: String(e) }; }
 });
 
 // App info handlers
@@ -359,11 +380,17 @@ ipcMain.handle('live-tracking:find-window', async (_event, config: any) => {
   }
 });
 
-// Find WoW installation path
-ipcMain.handle('live-tracking:find-wow-path', async () => {
+// Find WoW installation path (accepts optional custom path from config)
+ipcMain.handle('live-tracking:find-wow-path', async (_event, customPath?: string) => {
   try {
     const fs = await import('node:fs');
     const path = await import('node:path');
+
+    // If custom path provided and exists, use it
+    if (customPath && fs.existsSync(customPath)) {
+      return customPath;
+    }
+
     const homeDir = app.getPath('home');
     const possiblePaths = [
       homeDir + '/Games/World of Warcraft',
@@ -540,7 +567,13 @@ ipcMain.handle('live-tracking:chatlog:start', async (_event, config: any) => {
     }
     const fs = await import('node:fs');
     const path = await import('node:path');
-    chatLogFilePath = config.logPath;
+    
+    // Resolve log path: if wowGameDirectory is provided, use it as base
+    let logPath = config.logPath;
+    if (config.wowGameDirectory && !path.isAbsolute(logPath)) {
+      logPath = path.join(config.wowGameDirectory, logPath);
+    }
+    chatLogFilePath = logPath;
     chatLogLastPosition = 0;
     if (!fs.existsSync(chatLogFilePath)) {
       fs.writeFileSync(chatLogFilePath, '');
