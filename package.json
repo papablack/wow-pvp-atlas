@@ -14,7 +14,8 @@
     "electron": "npm run electron:build && electron .",
     "electron:dev": "npm run electron:rebuild-native && node esbuild.electron.config.js --dev && concurrently \"npm run start\" \"wait-on http://localhost:4200 && electron . --dev\"",
     "electron:pack": "npm run electron:build && electron-builder --dir",
-    "electron:dist": "npm run electron:build && electron-builder"
+    "electron:dist": "npm run electron:build && electron-builder",
+    "electron:installer": "npm run electron:build && electron-builder --win nsis"
   },
   "dependencies": {
     "@angular/animations": "^19.0.0",

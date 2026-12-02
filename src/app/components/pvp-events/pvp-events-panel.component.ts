@@ -105,6 +105,7 @@ export class PvPEventsPanelComponent {
         ? classes.filter(c => c !== className)
         : [...classes, className]
     );
+    this.applyFilters();
   }
 
   toggleFaction(faction: FactionType): void {
@@ -113,6 +114,7 @@ export class PvPEventsPanelComponent {
         ? factions.filter(f => f !== faction)
         : [...factions, faction]
     );
+    this.applyFilters();
   }
 
   toggleEventType(type: PvPEventType): void {
@@ -121,6 +123,7 @@ export class PvPEventsPanelComponent {
         ? types.filter(t => t !== type)
         : [...types, type]
     );
+    this.applyFilters();
   }
 
   onSort(field: string): void {

@@ -20,6 +20,7 @@ import { AppLoaderComponent } from '../app-loader/app-loader.component';
 import { PlayerPositionMarkerComponent } from './player-position-marker.component';
 import { LiveTrackingService } from '../../services/live-tracking.service';
 import { PvPEventService } from '../../services/pvp-event.service';
+import { DatabaseService } from '../../database/database.service';
 import { AzerothZone, FactionType, ViewType } from '../../models/zone.model';
 import type { PvPEvent } from '../../models/pvp-event.model';
 import {
@@ -55,6 +56,7 @@ import type { ContinentKey } from '../../../types/map.types';
 export class MapComponent implements AfterViewInit, OnDestroy {
   private readonly liveTracking = inject(LiveTrackingService);
   private readonly pvpEventService = inject(PvPEventService);
+  private readonly database = inject(DatabaseService);
   zones = input.required<AzerothZone[]>();
   selectedZoneId = input.required<string>();
   visibleZoneIds = input.required<Set<string>>();
@@ -62,6 +64,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   /** Toggle to show/hide zone overlays (polygons, hotspots, capitals) */
   showZoneOverlays = signal(true);
   showPvpEventMarkers = signal(true);
+  mapSettingsLoaded = signal(false);
 
   zoneSelected = output<AzerothZone>();
   zoneHovered = output<AzerothZone | null>();
@@ -81,6 +84,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   loadingProgress = signal(0);
   private loaderFadeTimeout: ReturnType<typeof setTimeout> | null = null;
   private loadingProgressSubscription: Subscription | null = null;
+  private destroyed = false;
   
   private tileLayer: L.GridLayer | null = null;
   private pvpEventLayer: L.LayerGroup | null = null;
@@ -116,10 +120,13 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.loadingProgressSubscription = this.minimapLayerService.loadingProgress.subscribe(progress => {
       this.loadingProgress.set(progress);
     });
-    this.initMap();
+    void this.loadMapSettings().then(() => {
+      if (!this.destroyed) this.initMap();
+    });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.loadingProgressSubscription?.unsubscribe();
     this.loadingProgressSubscription = null;
     this.destroyMap();
@@ -442,11 +449,49 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   /** Toggle zone overlays (polygons, hotspots, capitals) */
   toggleZoneOverlays(): void {
-    this.showZoneOverlays.update(v => !v);
+    const enabled = !this.showZoneOverlays();
+    this.showZoneOverlays.set(enabled);
+    this.saveMapSetting('showZoneOverlays', enabled);
   }
 
   togglePvpEventMarkers(): void {
-    this.showPvpEventMarkers.update(v => !v);
+    const enabled = !this.showPvpEventMarkers();
+    this.showPvpEventMarkers.set(enabled);
+    this.saveMapSetting('showPvpEventMarkers', enabled);
+  }
+
+  private async loadMapSettings(): Promise<void> {
+    try {
+      const [zoneOverlays, pvpEventMarkers] = await Promise.all([
+        this.database.getSetting('showZoneOverlays'),
+        this.database.getSetting('showPvpEventMarkers')
+      ]);
+      this.applySavedBooleanSetting('showZoneOverlays', zoneOverlays, value => this.showZoneOverlays.set(value));
+      this.applySavedBooleanSetting('showPvpEventMarkers', pvpEventMarkers, value => this.showPvpEventMarkers.set(value));
+    } catch (error) {
+      console.error('[Map] Failed to load display settings; using defaults.', error);
+    } finally {
+      this.mapSettingsLoaded.set(true);
+    }
+  }
+
+  private applySavedBooleanSetting(
+    key: string,
+    savedValue: string | undefined,
+    apply: (value: boolean) => void
+  ): void {
+    if (savedValue === undefined) return;
+    if (savedValue === 'true' || savedValue === 'false') {
+      apply(savedValue === 'true');
+      return;
+    }
+    console.warn(`[Map] Ignoring invalid "${key}" setting value.`);
+  }
+
+  private saveMapSetting(key: string, value: boolean): void {
+    this.database.setSetting(key, String(value)).catch(error => {
+      console.error(`[Map] Failed to save "${key}" setting.`, error);
+    });
   }
 
   /** Handle zoom slider input change. */
