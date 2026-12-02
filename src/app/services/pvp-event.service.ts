@@ -8,7 +8,7 @@ const CLASS_COLORS: Record<string, string> = {
   'Warrior': '#C79C6E', 'Paladin': '#F58CBA', 'Hunter': '#ABD473',
   'Rogue': '#FFF569', 'Priest': '#FFFFFF', 'Shaman': '#0070DE',
   'Mage': '#40C7EB', 'Warlock': '#8787ED', 'Druid': '#FF7D0A',
-  'Death Knight': '#C41F3B', 'Monk': '#00FF96', 'Demon Hunter': '#A330C9',
+  // 'Death Knight': '#C41F3B', 'Monk': '#00FF96', 'Demon Hunter': '#A330C9',
   'Unknown': '#808080'
 };
 
@@ -22,21 +22,24 @@ const CLASS_ICONS: Record<string, string> = {
   'Mage': 'icons/classes/mage.png',
   'Warlock': 'icons/classes/warlock.png',
   'Druid': 'icons/classes/druid.png',
-  'Death Knight': 'icons/classes/deathknight.png',
-  'Monk': 'icons/classes/monk.png',
-  'Demon Hunter': 'icons/classes/demonhunter.png',
+  // 'Death Knight': 'icons/classes/deathknight.png',
+  // 'Monk': 'icons/classes/monk.png',
+  // 'Demon Hunter': 'icons/classes/demonhunter.png',
   'Unknown': ''
 };
 
 const ALL_CLASSES = [
   'Warrior','Paladin','Hunter','Rogue','Priest','Shaman','Mage','Warlock',
-  'Druid','Death Knight','Monk','Demon Hunter','Unknown'
+  'Druid',
+  // 'Death Knight','Monk','Demon Hunter',
+  'Unknown'
 ];
 
 @Injectable({ providedIn: 'root' })
 export class PvPEventService {
   private readonly db = inject(DatabaseService);
   private events = signal<any[]>([]);
+  readonly allEvents = this.events.asReadonly();
   private filters = signal<any>({
     eventTypes: ['kill','death'], zoneIds: [], classes: [], factions: [],
     levelRange: { min: 1, max: 60 },
@@ -47,6 +50,7 @@ export class PvPEventService {
   private selectedEventId = signal<string|null>(null);
   private _sortField = signal<string>('timestamp');
   private _sortDirection = signal<'asc'|'desc'>('desc');
+  private combatLogEventSaveQueue: Promise<void> = Promise.resolve();
   readonly sortField = this._sortField.asReadonly();
   readonly sortDirection = this._sortDirection.asReadonly();
 
@@ -76,40 +80,135 @@ export class PvPEventService {
     }
   }
 
-  addPixelCombatEvent(type: 'kill' | 'death', position: LivePosition): void {
+  addCombatLogEvent(
+    type: 'kill' | 'death',
+    position: LivePosition,
+    eventId: string,
+    details?: {
+      killerName: string;
+      victimName: string;
+      killerClass?: PlayerClass;
+      victimClass?: PlayerClass;
+      killerLevel?: number;
+      victimLevel?: number;
+      killerFaction?: FactionType;
+      victimFaction?: FactionType;
+      source?: 'pixel' | 'combat-log';
+    }
+  ): void {
     const player: PvPParticipant = {
       name: position.playerName || 'Player',
-      class: 'Unknown',
-      level: position.level || 0,
-      faction: position.faction || 'contested',
+      class: type === 'kill' ? details?.killerClass ?? 'Unknown' : details?.victimClass ?? 'Unknown',
+      level: (type === 'kill' ? details?.killerLevel : details?.victimLevel) ?? position.level ?? 0,
+      faction: (type === 'kill' ? details?.killerFaction : details?.victimFaction) ?? position.faction ?? 'contested',
       realm: position.realm || undefined
     };
-    const unknownOpponent: PvPParticipant = {
-      name: 'Unknown',
-      class: 'Unknown',
-      level: 0,
-      faction: 'contested'
-    };
-    const timestamp = Date.now();
-
-    this.addEvent({
-      id: crypto.randomUUID(),
+    const victim: PvPParticipant = type === 'death'
+      ? { ...player, name: details?.victimName || player.name }
+      : {
+          name: details?.victimName || 'Unknown',
+          class: details?.victimClass ?? 'Unknown',
+          level: details?.victimLevel ?? 0,
+          faction: details?.victimFaction ?? 'contested'
+        };
+    const opponent: PvPParticipant = type === 'death'
+      ? {
+          name: details?.killerName || 'Unknown',
+          class: details?.killerClass ?? 'Unknown',
+          level: details?.killerLevel ?? 0,
+          faction: details?.killerFaction ?? 'contested'
+        }
+      : { ...player, name: details?.killerName || player.name };
+    const event = {
+      id: eventId,
       type,
-      timestamp,
-      zoneId: `map:${position.mapId}`,
+      timestamp: position.timestamp,
+      zoneId: position.zoneId || `map:${position.mapId}`,
       zoneName: position.zone || `Map ${position.mapId}`,
-      continent: 'Unknown',
+      continent: position.continent || 'Unknown',
       subZone: position.subZone || undefined,
-      victim: type === 'death' ? player : unknownOpponent,
-      opponent: type === 'death' ? unknownOpponent : player,
+      victim,
+      opponent,
       honorGained: 0,
       isHonorableKill: false,
       isDishonorableKill: false,
+      positionMapId: position.mapId,
+      positionRawX: position.rawX,
+      positionRawY: position.rawY,
+      positionContinentKey: position.continentKey,
+      positionContinentX: position.continentX,
+      positionContinentY: position.continentY,
       deathRawX: type === 'death' ? position.rawX : undefined,
       deathRawY: type === 'death' ? position.rawY : undefined,
-      source: 'pixel',
+      source: details?.source ?? 'combat-log',
       confidence: Math.round(position.confidence * 100)
-    });
+    };
+
+    const existing = this.events().some(item => item.id === eventId);
+    if (existing && (!details?.killerName && !details?.victimName)) return;
+
+    this.events.update(events => existing
+      ? events.map(item => item.id === eventId ? event : item)
+      : [event, ...events].slice(0, 10000));
+    this.combatLogEventSaveQueue = this.combatLogEventSaveQueue
+      .catch(() => undefined)
+      .then(() => this.db.addEvent(event))
+      .catch(error => console.error('[PvP Events] Failed to save combat log event:', error));
+  }
+
+  updateCombatEventPosition(eventId: string, position: LivePosition): void {
+    const event = this.events().find(item => item.id === eventId);
+    if (!event) return;
+
+    const updatedEvent = {
+      ...event,
+      zoneId: position.zoneId || `map:${position.mapId}`,
+      zoneName: position.zone || `Map ${position.mapId}`,
+      continent: position.continent || event.continent || 'Unknown',
+      subZone: position.subZone || undefined,
+      positionMapId: position.mapId,
+      positionRawX: position.rawX,
+      positionRawY: position.rawY,
+      positionContinentKey: position.continentKey,
+      positionContinentX: position.continentX,
+      positionContinentY: position.continentY,
+      deathRawX: event.type === 'death' ? position.rawX : event.deathRawX,
+      deathRawY: event.type === 'death' ? position.rawY : event.deathRawY,
+    };
+
+    this.events.update(events => events.map(item => item.id === eventId ? updatedEvent : item));
+    this.combatLogEventSaveQueue = this.combatLogEventSaveQueue
+      .catch(() => undefined)
+      .then(() => this.db.addEvent(updatedEvent))
+      .catch(error => console.error('[PvP Events] Failed to update combat event position:', error));
+  }
+
+  updateCombatEventParticipantMetadata(
+    eventId: string,
+    type: 'kill' | 'death',
+    metadata: { class: PlayerClass; level: number; faction: FactionType }
+  ): void {
+    const event = this.events().find(item => item.id === eventId);
+    if (!event) {
+      console.warn('[PvP Events] Could not apply late combat-log participant metadata; event was not found.', eventId);
+      return;
+    }
+
+    const participantKey = type === 'death' ? 'opponent' : 'victim';
+    const updatedEvent = {
+      ...event,
+      [participantKey]: {
+        ...event[participantKey],
+        class: metadata.class,
+        level: metadata.level,
+        faction: metadata.faction
+      }
+    };
+    this.events.update(events => events.map(item => item.id === eventId ? updatedEvent : item));
+    this.combatLogEventSaveQueue = this.combatLogEventSaveQueue
+      .catch(() => undefined)
+      .then(() => this.db.addEvent(updatedEvent))
+      .catch(error => console.error('[PvP Events] Failed to update combat event participant metadata:', error));
   }
 
   removeEvent(id: string): void {

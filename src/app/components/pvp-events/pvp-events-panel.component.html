@@ -62,6 +62,12 @@
               {{ liveTracking.statusSignal().chatLogConnected ? '✓ Connected' : '✗ Disconnected' }}
             </span>
           </div>
+          <div class="status-item">
+            <span class="status-label">Combat Log Reader:</span>
+            <span class="status-value" [class.connected]="liveTracking.statusSignal().combatLogConnected">
+              {{ liveTracking.statusSignal().combatLogConnected ? '✓ Connected' : '✗ Disconnected' }}
+            </span>
+          </div>
           <div class="status-item" *ngIf="liveTracking.lastPosition()">
             <span class="status-label">Last Position:</span>
             <span class="status-value">
@@ -104,6 +110,10 @@
             <span class="test-name">Chat Log Bridge</span>
             <span class="test-status">{{ testResult()!.chatlog ? '✓ Available' : '✗ Not Available' }}</span>
           </div>
+          <div class="test-item" [class.pass]="testResult()!.combatlog" [class.fail]="!testResult()!.combatlog">
+            <span class="test-name">Combat Log Reader</span>
+            <span class="test-status">{{ testResult()!.combatlog ? '✓ Available' : '✗ Not Available' }}</span>
+          </div>
         </div>
       </div>
 
@@ -112,14 +122,14 @@
         <h4>📋 Lua Addon Setup (BlackWorldPvPAtlas)</h4>
         <ol class="setup-steps">
           <li>Install <code>BlackWorldPvPAtlas</code> addon in <code>Interface/AddOns/</code></li>
-          <li>Run <code>/chatlog</code> in-game to enable chat logging</li>
+          <li>Run <code>/combatlog</code> in-game to enable combat logging</li>
           <li>Use <code>/atlas test</code> to verify pixel bridge is working</li>
-          <li>The addon draws 6 pixels at top-left of WoW window encoding position data</li>
+          <li>The addon draws a 10-pixel strip at top-left of WoW window for position, player class, and identity</li>
         </ol>
         <p class="setup-note">
-          <strong>Pixel Bridge:</strong> Requires WoW in Windowed/Borderless mode. Captures the addon's 6-pixel position and PvP counter frame from the top-left corner.
+          <strong>Pixel Bridge:</strong> Requires WoW in Windowed/Borderless mode. Captures the addon's 10-pixel position and player identity frame from the top-left corner.
           <br>
-          <strong>Chat Log Bridge:</strong> Parses <code>[AZEROTH_ATLAS]</code> messages from WoWChatLog.txt.
+          <strong>Combat Log Reader:</strong> Reads <code>Logs/WoWCombatLog*.txt</code> from the configured game installation. Event names come from this file; only your own class is available from the addon pixels.
         </p>
       </div>
     </div>
@@ -199,7 +209,6 @@
             <label class="checkbox-inline class-badge" [style.border-color]="getClassColor(cls)">
               <input type="checkbox" [checked]="selectedClasses().includes($any(cls))" (change)="toggleClass($any(cls))">
               <img class="class-icon-filter" [src]="getClassIcon($any(cls))" [alt]="cls" *ngIf="getClassIcon($any(cls))">
-              <span class="class-color" [style.background]="getClassColor(cls)"></span>
               <span>{{ cls }}</span>
             </label>
           }

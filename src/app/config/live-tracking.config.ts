@@ -1,6 +1,6 @@
-import type { LiveTrackingConfig, LiveTrackingMethod, LivePosition, LiveTrackingStatus } from '../../types/live-tracking.types';
+import type { LiveTrackingConfig, LiveTrackingMethod, LivePosition, LiveCombatEvent, LiveTrackingStatus } from '../../types/live-tracking.types';
 
-export type { LiveTrackingConfig, LiveTrackingMethod, LivePosition, LiveTrackingStatus, WowGameType } from '../../types/live-tracking.types';
+export type { LiveTrackingConfig, LiveTrackingMethod, LivePosition, LiveCombatEvent, LiveTrackingStatus, WowGameType } from '../../types/live-tracking.types';
 
 export const DEFAULT_LIVE_TRACKING_CONFIG: LiveTrackingConfig = {
   enabled: true,
@@ -8,10 +8,10 @@ export const DEFAULT_LIVE_TRACKING_CONFIG: LiveTrackingConfig = {
   fallbackToChatLog: true,
   
   pixelBridge: {
-    captureRegion: { x: 0, y: 0, width: 24, height: 4 },
+    captureRegion: { x: 0, y: 0, width: 568, height: 4 },
     pixelLayout: {
-      count: 6,
-      encoding: 'rgb_protocol_v1'
+      count: 142,
+      encoding: 'rgb_protocol_v4'
     },
     captureIntervalMs: 200,
     colorTolerance: 2,

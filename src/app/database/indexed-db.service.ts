@@ -26,6 +26,12 @@ export interface PvPEventEntity {
   deathCoordY?: number;
   deathRawX?: number;
   deathRawY?: number;
+  positionMapId?: number;
+  positionRawX?: number;
+  positionRawY?: number;
+  positionContinentKey?: 'kalimdor' | 'azeroth';
+  positionContinentX?: number;
+  positionContinentY?: number;
   createdAt?: number;
   updatedAt?: number;
 }

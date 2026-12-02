@@ -1,7 +1,7 @@
 import L, { LatLng as LeafletLatLng, LatLngBounds } from 'leaflet';
 import type { AzerothZone } from '../models/zone.model';
 import type { TileCoord, LatLng } from '../../types/coord.types';
-import { worldFromAdtTile, type LocalContinentKey } from '../../types/coord.types';
+import { CONTINENT_TILE_RANGES, worldFromAdtTile, type LocalContinentKey } from '../../types/coord.types';
 import { ZONE_OUTLINES, type ZoneOutline } from '../data/zone-outlines';
 
 /**
@@ -27,6 +27,36 @@ export function zoneContinentKey(zone: AzerothZone): LocalContinentKey {
 /** Convert world ADT tile coordinates to Leaflet LatLng (lat = -ty, lng = tx). */
 export function tileToLatLng(tileX: number, tileY: number): LeafletLatLng {
   return L.latLng(-tileY, tileX);
+}
+
+/** Convert normalized continent coordinates to Leaflet coordinates on the unified map. */
+export function continentPositionToLatLng(
+  continent: LocalContinentKey,
+  x: number,
+  y: number
+): LeafletLatLng | null {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) return null;
+
+  const range = CONTINENT_TILE_RANGES[continent];
+  const tileX = range.minX + x * (range.maxX - range.minX + 1);
+  const tileY = range.minY + y * (range.maxY - range.minY + 1);
+  const world = worldFromAdtTile(continent, tileX, tileY);
+  return L.latLng(-world.y, world.x);
+}
+
+/** Convert zone-relative normalized coordinates, when only legacy event data exists. */
+export function zonePositionToLatLng(zone: AzerothZone, x: number, y: number): LeafletLatLng | null {
+  if (!zone.tileBounds || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+    return null;
+  }
+
+  const { topLeft, bottomRight } = zone.tileBounds;
+  const world = worldFromAdtTile(
+    zoneContinentKey(zone),
+    topLeft.x + x * (bottomRight.x - topLeft.x + 1),
+    topLeft.y + y * (bottomRight.y - topLeft.y + 1)
+  );
+  return L.latLng(-world.y, world.x);
 }
 
 /** Convert Leaflet LatLng back to world ADT tile coordinates. */

@@ -7,7 +7,7 @@ import { provideAnimations } from '@angular/platform-browser/animations';
  */
 export const tilingDebug = false;
 
-export const tileSizePx = 205;
+export const tileSizePx = 256;
 
 export const appConfig: ApplicationConfig = {
   providers: [provideAnimations()]

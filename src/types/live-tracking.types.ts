@@ -1,6 +1,6 @@
 /**
  * Live Tracking configuration types
- * Configuration for Pixel Bridge and Chat Log Bridge
+ * Configuration for Pixel, Chat Log, and Combat Log bridges
  */
 
 import type { FactionType, ContinentType } from './zone.types';
@@ -16,8 +16,8 @@ export interface PixelBridgeConfig {
     height: number;
   };
   pixelLayout: {
-    count: 6;
-    encoding: 'rgb_protocol_v1';
+    count: 142;
+    encoding: 'rgb_protocol_v4';
   };
   captureIntervalMs: number;
   colorTolerance: number;
@@ -58,6 +58,8 @@ export interface LivePosition {
   rawX: number;
   rawY: number;
   zone: string;
+  zoneId?: string;
+  continent?: ContinentType;
   subZone: string;
   playerName: string;
   realm: string;
@@ -70,9 +72,39 @@ export interface LivePosition {
   pixelKillCount?: number;
   pixelDeathCount?: number;
   isDead?: boolean;
+  isPvpInstance?: boolean;
   continentKey?: 'kalimdor' | 'azeroth';
   continentX?: number;
   continentY?: number;
+  playerClassId?: number;
+  playerGuidHash?: number;
+  petGuidHash?: number;
+  targetGuidHash?: number;
+  targetClassId?: number;
+  targetLevel?: number;
+  targetFaction?: FactionType;
+  targetIsPlayer?: boolean;
+  hostileTargets?: Array<{
+    guidHash: number;
+    classId: number;
+    level: number;
+    faction: FactionType;
+  }>;
+  combatLogStatus?: 'unknown' | 'disabled' | 'enabled';
+}
+
+export interface LiveCombatEvent {
+  type: 'kill' | 'death';
+  killerName: string;
+  victimName: string;
+  killerClassId: number;
+  victimClassId: number;
+  killerLevel?: number;
+  victimLevel?: number;
+  killerFaction?: FactionType;
+  victimFaction?: FactionType;
+  timestamp: number;
+  metadataRefinement?: boolean;
 }
 
 export interface LiveTrackingStatus {
@@ -80,6 +112,7 @@ export interface LiveTrackingStatus {
   currentMethod: 'pixel' | 'chatlog' | 'none';
   pixelBridgeConnected: boolean;
   chatLogConnected: boolean;
+  combatLogConnected: boolean;
   lastUpdate: number;
   lastPosition: LivePosition | null;
   error: string | null;

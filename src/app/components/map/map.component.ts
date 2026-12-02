@@ -19,7 +19,9 @@ import { DebugGridComponent } from './debug-grid.component';
 import { AppLoaderComponent } from '../app-loader/app-loader.component';
 import { PlayerPositionMarkerComponent } from './player-position-marker.component';
 import { LiveTrackingService } from '../../services/live-tracking.service';
+import { PvPEventService } from '../../services/pvp-event.service';
 import { AzerothZone, FactionType, ViewType } from '../../models/zone.model';
+import type { PvPEvent } from '../../models/pvp-event.model';
 import {
   getShortZoneName,
   getStarPoints,
@@ -28,7 +30,16 @@ import {
   getZoneLabelAccent,
   getFactionBadgeClass
 } from '../../utils/zone.utils';
-import { getZoneLatLng, getZonePolygonLatLngs, getZoneWorldBounds, getBestZonePolygon, getZoneOutlineBounds, getZoneOutlineCenter } from '../../utils/coord-transform';
+import {
+  continentPositionToLatLng,
+  getZoneLatLng,
+  getZonePolygonLatLngs,
+  getZoneWorldBounds,
+  getBestZonePolygon,
+  getZoneOutlineBounds,
+  getZoneOutlineCenter,
+  zonePositionToLatLng
+} from '../../utils/coord-transform';
 import { getContinentBounds, getContinentWorldBounds } from '../../../types/coord.types';
 import { tilingDebug } from '../../config/app.config';
 import type { ContinentKey } from '../../../types/map.types';
@@ -43,12 +54,14 @@ import type { ContinentKey } from '../../../types/map.types';
 })
 export class MapComponent implements AfterViewInit, OnDestroy {
   private readonly liveTracking = inject(LiveTrackingService);
+  private readonly pvpEventService = inject(PvPEventService);
   zones = input.required<AzerothZone[]>();
   selectedZoneId = input.required<string>();
   visibleZoneIds = input.required<Set<string>>();
   debugMode = input(false);
   /** Toggle to show/hide zone overlays (polygons, hotspots, capitals) */
   showZoneOverlays = signal(true);
+  showPvpEventMarkers = signal(true);
 
   zoneSelected = output<AzerothZone>();
   zoneHovered = output<AzerothZone | null>();
@@ -70,6 +83,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private loadingProgressSubscription: Subscription | null = null;
   
   private tileLayer: L.GridLayer | null = null;
+  private pvpEventLayer: L.LayerGroup | null = null;
+  private pvpEventRenderer: L.Renderer | null = null;
   private zoneLayers: Map<string, L.Polygon> = new Map();
   private hotspotMarkers: Map<string, L.CircleMarker> = new Map();
   private capitalMarkers: Map<string, L.Marker> = new Map();
@@ -89,6 +104,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       if (this.mapInitialized()) {
         this.createZoneLayers();
       }
+    });
+    effect(() => {
+      const events = this.pvpEventService.allEvents();
+      const enabled = this.showPvpEventMarkers();
+      if (this.mapInitialized()) this.renderPvpEventMarkers(events, enabled);
     });
   }
 
@@ -126,6 +146,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     // Sync slider with map zoom changes (mouse wheel, fitBounds, etc.)
     this.map.on('zoomend', () => {
       this.currentZoom.set(this.map!.getZoom());
+      this.renderPvpEventMarkers();
     });
 
     this.map.setMaxBounds(worldBounds.pad(0.05));
@@ -137,6 +158,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     });
     
     this.createZoneLayers();
+    this.createPvpEventLayer();
 
     // Fit the whole unified world (both continents) on startup FIRST - NO ANIMATION
     this.fitAll(false);
@@ -185,6 +207,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.zoneLayers.clear();
     this.hotspotMarkers.clear();
     this.capitalMarkers.clear();
+    this.pvpEventLayer = null;
+    this.pvpEventRenderer = null;
   }
 
   
@@ -270,6 +294,115 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     });
   }
 
+  private createPvpEventLayer(): void {
+    if (!this.map) return;
+    const pane = this.map.createPane('pvp-event-markers');
+    pane.style.zIndex = '350';
+    pane.style.filter = 'blur(3px)';
+    pane.style.pointerEvents = 'none';
+    this.pvpEventRenderer = L.canvas({ pane: 'pvp-event-markers', padding: 0.5 });
+    this.pvpEventLayer = L.layerGroup().addTo(this.map);
+  }
+
+  private renderPvpEventMarkers(
+    events: readonly PvPEvent[] = this.pvpEventService.allEvents(),
+    enabled = this.showPvpEventMarkers()
+  ): void {
+    if (!this.map || !this.pvpEventLayer || !this.pvpEventRenderer) return;
+    this.pvpEventLayer.clearLayers();
+    if (!enabled) return;
+
+    const zonesById = new Map(this.zones().map(zone => [zone.id, zone]));
+    const zonesByName = new Map(this.zones().map(zone => [zone.name.toLowerCase(), zone]));
+    const locatedEvents: Array<{
+      event: PvPEvent;
+      position: L.LatLng;
+      approximate: boolean;
+      screenX: number;
+      screenY: number;
+      bucketX: number;
+      bucketY: number;
+    }> = events.flatMap(event => {
+      if (event.type !== 'kill' && event.type !== 'death') return [];
+      const location = this.getPvpEventPosition(event, zonesById, zonesByName);
+      if (!location) return [];
+      const point = this.map!.latLngToContainerPoint(location.position);
+      return [{
+        event,
+        position: location.position,
+        approximate: location.approximate,
+        screenX: point.x,
+        screenY: point.y,
+        bucketX: Math.floor(point.x / 24),
+        bucketY: Math.floor(point.y / 24)
+      }];
+    });
+
+    const buckets = new Map<string, typeof locatedEvents>();
+    for (const located of locatedEvents) {
+      const key = `${located.event.type}:${located.bucketX}:${located.bucketY}`;
+      const bucket = buckets.get(key) ?? [];
+      bucket.push(located);
+      buckets.set(key, bucket);
+    }
+
+    for (const located of locatedEvents) {
+      let nearbyCount = 0;
+      for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+          const key = `${located.event.type}:${located.bucketX + x}:${located.bucketY + y}`;
+          const candidates = buckets.get(key) ?? [];
+          if (candidates.length > 128) {
+            nearbyCount += candidates.length;
+            continue;
+          }
+          for (const candidate of candidates) {
+            const dx = located.screenX - candidate.screenX;
+            const dy = located.screenY - candidate.screenY;
+            if (dx * dx + dy * dy <= 24 * 24) nearbyCount++;
+          }
+        }
+      }
+
+      const color = located.event.type === 'death' ? '#ef4444' : '#22c55e';
+      L.circleMarker(located.position, {
+        radius: located.approximate ? 7 : 10,
+        stroke: false,
+        fillColor: color,
+        fillOpacity: (located.approximate ? 0.35 : 0.7) / (nearbyCount * nearbyCount),
+        renderer: this.pvpEventRenderer,
+        interactive: false
+      }).addTo(this.pvpEventLayer);
+    }
+  }
+
+  private getPvpEventPosition(
+    event: PvPEvent,
+    zonesById: ReadonlyMap<string, AzerothZone>,
+    zonesByName: ReadonlyMap<string, AzerothZone>
+  ): { position: L.LatLng; approximate: boolean } | null {
+    const continent = event.positionContinentKey;
+    if (continent === 'kalimdor' || continent === 'azeroth') {
+      const position = continentPositionToLatLng(
+        continent,
+        event.positionContinentX ?? Number.NaN,
+        event.positionContinentY ?? Number.NaN
+      );
+      if (position) return { position, approximate: false };
+    }
+
+    const zone = zonesById.get(event.zoneId) ?? zonesByName.get(event.zoneName.toLowerCase());
+    if (!zone) return null;
+
+    const rawX = event.positionRawX ?? (event.type === 'death' ? event.deathRawX : undefined);
+    const rawY = event.positionRawY ?? (event.type === 'death' ? event.deathRawY : undefined);
+    if (rawX !== undefined && rawY !== undefined) {
+      const position = zonePositionToLatLng(zone, rawX, rawY);
+      if (position) return { position, approximate: true };
+    }
+    return { position: getZoneOutlineCenter(zone), approximate: true };
+  }
+
   /** Fit camera to a continent's area in the unified world grid (camera only). */
   private fitContinent(continent: ContinentKey): void {
     if (!this.map) return;
@@ -310,6 +443,10 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   /** Toggle zone overlays (polygons, hotspots, capitals) */
   toggleZoneOverlays(): void {
     this.showZoneOverlays.update(v => !v);
+  }
+
+  togglePvpEventMarkers(): void {
+    this.showPvpEventMarkers.update(v => !v);
   }
 
   /** Handle zoom slider input change. */

@@ -119,6 +119,24 @@ export class PvPEventEntity {
   deathRawY: number;
 
   @Column({ type: 'int', nullable: true })
+  positionMapId: number;
+
+  @Column({ type: 'float', nullable: true })
+  positionRawX: number;
+
+  @Column({ type: 'float', nullable: true })
+  positionRawY: number;
+
+  @Column({ length: 20, nullable: true })
+  positionContinentKey: string;
+
+  @Column({ type: 'float', nullable: true })
+  positionContinentX: number;
+
+  @Column({ type: 'float', nullable: true })
+  positionContinentY: number;
+
+  @Column({ type: 'int', nullable: true })
   honorGained: number;
 
   @Column({ default: true })

@@ -32,7 +32,7 @@ export class PvPEventsPanelComponent {
   // Live tracking settings state
   readonly showLiveTrackingSettings = signal(false);
   readonly testingConnection = signal(false);
-  readonly testResult = signal<{ pixel: boolean; chatlog: boolean } | null>(null);
+  readonly testResult = signal<{ pixel: boolean; chatlog: boolean; combatlog: boolean } | null>(null);
   
   // Service signals
   readonly events = computed(() => this.pvpService.filteredEvents());

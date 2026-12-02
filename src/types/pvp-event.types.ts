@@ -4,6 +4,7 @@
  */
 
 import type { FactionType, ContinentType } from './zone.types';
+import type { LocalContinentKey } from './coord.types';
 
 export type { FactionType, ContinentType } from './zone.types';
 
@@ -49,6 +50,12 @@ export interface PvPEvent {
   deathCoordY?: number;
   deathRawX?: number;
   deathRawY?: number;
+  positionMapId?: number;
+  positionRawX?: number;
+  positionRawY?: number;
+  positionContinentKey?: LocalContinentKey;
+  positionContinentX?: number;
+  positionContinentY?: number;
   confidence?: number;
   
   // Source of the event
