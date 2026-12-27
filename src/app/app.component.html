@@ -43,6 +43,21 @@
   }
 
   @if (showSettings()) {
-    <app-settings-drawer (closeDrawer)="showSettings.set(false)" />
+    <app-settings-drawer
+      [directoryRequired]="settingsForced()"
+      (directorySet)="onGameDirectorySet()"
+      (closeDrawer)="showSettings.set(false)" />
+  }
+
+  @if (settingsForced()) {
+    <div class="forced-settings-backdrop" role="dialog" aria-modal="true" aria-label="WoW game directory required">
+      <div class="forced-settings-message">
+        <h2>⚠ WoW Game Directory Required</h2>
+        <p>
+          The app needs your World of Warcraft installation directory to enable Pixel Bridge and Chat Log tracking.
+          Please configure it in the settings panel before continuing.
+        </p>
+      </div>
+    </div>
   }
 </div>

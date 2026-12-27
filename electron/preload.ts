@@ -31,6 +31,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showItemInFolder: (path: string) => ipcRenderer.invoke('shell:show-item-in-folder', path),
   openPath: (path: string) => ipcRenderer.invoke('shell:open-path', path),
   selectWowDirectory: () => ipcRenderer.invoke('dialog:select-wow-directory'),
+
+  // Addon management
+  addon: {
+    ensureInstalled: (config: any) => ipcRenderer.invoke('addon:ensure-installed', config),
+  },
   
   // Database API (main process)
   database: {

@@ -1,6 +1,6 @@
 {
   "name": "black-world-pvp-atlas",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "main": "dist/electron/main.js",
   "scripts": {
@@ -67,6 +67,13 @@
       {
         "from": "dist/black-world-pvp-atlas",
         "to": "app",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "lua",
+        "to": "lua",
         "filter": [
           "**/*"
         ]

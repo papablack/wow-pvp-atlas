@@ -9,6 +9,15 @@ export const tilingDebug = false;
 
 export const tileSizePx = 256;
 
+/**
+ * WoW addon version that the app ships with. Must match the Version field in
+ * lua/BlackWorldPvPAtlas/BlackWorldPvPAtlas.toc. Used to detect whether the
+ * installed addon needs updating.
+ */
+export const addonVersion = '1.2.0';
+
+export const addonName = 'BlackWorldPvPAtlas';
+
 export const appConfig: ApplicationConfig = {
   providers: [provideAnimations()]
 };

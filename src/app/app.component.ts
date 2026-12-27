@@ -54,10 +54,23 @@ export class AppComponent implements OnInit {
   showPvpEvents = this.pvpEventService.isPanelOpen;
   showDeathStats = signal(false);
   showSettings = signal(false);
+  /** When true, settings drawer is forced open because WoW game directory is missing */
+  settingsForced = signal(false);
   levelBracket = signal<LevelBracket>('all');
   searchQuery = signal('');
 
   ngOnInit(): void {
+    void this.initializeApp();
+  }
+
+  private async initializeApp(): Promise<void> {
+    const settings = await this.liveTrackingService.getWowGameSettings();
+    if (!settings.directory) {
+      // Game directory not set: force settings drawer open and block interaction
+      this.settingsForced.set(true);
+      this.showSettings.set(true);
+      return;
+    }
     void this.startPixelTrackingIfDetected();
   }
 
@@ -67,6 +80,13 @@ export class AppComponent implements OnInit {
     } catch (error) {
       console.error('[Live Tracking] Automatic Pixel startup failed:', error);
     }
+  }
+
+  /** Called when the user sets a game directory in the forced settings drawer */
+  onGameDirectorySet(): void {
+    this.settingsForced.set(false);
+    this.showSettings.set(false);
+    void this.startPixelTrackingIfDetected();
   }
 
   selectedZone = computed(() => {

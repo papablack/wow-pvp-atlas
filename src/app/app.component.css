@@ -3,3 +3,40 @@
   border: 1px solid #594626;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(232, 195, 114, 0.18);
 }
+
+.forced-settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fade-in 0.2s ease;
+}
+
+.forced-settings-message {
+  max-width: 480px;
+  padding: 2rem;
+  background: linear-gradient(180deg, rgba(22, 26, 36, 0.99), #0d1017);
+  border: 1px solid #b91c1c;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+  color: #f1e6d0;
+}
+
+.forced-settings-message h2 {
+  margin: 0 0 1rem;
+  color: #fca5a5;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.forced-settings-message p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}

@@ -27,7 +27,11 @@ import { tileSizePx } from '../../config/app.config';
 @Injectable({ providedIn: 'root' })
 export class MinimapLayerService {
   private imageCache = new Map<string, Promise<HTMLImageElement | null>>();
-  
+  /** Limits concurrent texture image loads to avoid flooding the file system / Electron */
+  private loadQueue: Array<() => void> = [];
+  private activeLoads = 0;
+  private readonly MAX_CONCURRENT_LOADS = 6;
+
   /** Emits when a tile starts loading */
   readonly tileLoadStart = new Subject<string>();
   /** Emits when a tile finishes loading (success or error) */
@@ -55,7 +59,7 @@ export class MinimapLayerService {
     const service = this;
 
     const LayerClass = L.GridLayer.extend({
-      options: { tileSize, opacity, minZoom, maxZoom, keepBuffer: 2, noWrap: true, bounds },
+      options: { tileSize, opacity, minZoom, maxZoom, keepBuffer: 1, noWrap: true, bounds },
       createTile(coords: Coords, done: DoneCallback): HTMLElement {
         const size = this.getTileSize();
         const canvas = document.createElement('canvas');
@@ -131,7 +135,7 @@ export class MinimapLayerService {
     });
 
     return new (LayerClass as unknown as new (opts?: L.GridLayerOptions) => L.GridLayer)({
-      tileSize, opacity, minZoom, maxZoom, keepBuffer: 2, noWrap: true, bounds
+      tileSize, opacity, minZoom, maxZoom, keepBuffer: 1, noWrap: true, bounds
     });
   }
 
@@ -146,35 +150,49 @@ export class MinimapLayerService {
     if (cached) return cached;
 
     const promise = new Promise<HTMLImageElement | null>((resolve) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = async () => {
-        // Await decode() if available to ensure bitmap is ready before drawImage
-        if (typeof img.decode === 'function') {
-          try {
-            await img.decode();
-          } catch {
-            // Fallback if decode() rejects (already decoded or broken image)
-          }
-        }
-        this.tileLoadEnd.next(key);
-        this.loadingTiles.delete(key);
+      const startLoad = () => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          // onload already fires when the image is decoded enough to drawImage.
+          // Do NOT await img.decode() here - it forces a full decode of every PNG
+          // and is the primary cause of slow texture loading on Electron.
+          this.tileLoadEnd.next(key);
+          this.loadingTiles.delete(key);
+          this.activeLoads--;
+          this.updateProgress();
+          this.processQueue();
+          resolve(img);
+        };
+        img.onerror = () => {
+          this.tileLoadEnd.next(key);
+          this.loadingTiles.delete(key);
+          this.activeLoads--;
+          this.updateProgress();
+          this.processQueue();
+          resolve(null); // missing tile -> stays transparent
+        };
+        this.tileLoadStart.next(key);
+        this.loadingTiles.add(key);
         this.updateProgress();
-        resolve(img);
+        img.src = `textures/${continent}/map${formatTileCoord(tx)}_${formatTileCoord(ty)}.png`;
       };
-      img.onerror = () => {
-        this.tileLoadEnd.next(key);
-        this.loadingTiles.delete(key);
-        this.updateProgress();
-        resolve(null); // missing tile -> stays transparent
-      };
-      this.tileLoadStart.next(key);
-      this.loadingTiles.add(key);
-      this.updateProgress();
-      img.src = `textures/${continent}/map${formatTileCoord(tx)}_${formatTileCoord(ty)}.png`;
+
+      // Concurrency limiting: queue the load and start it when a slot opens
+      this.loadQueue.push(startLoad);
+      this.processQueue();
     });
     this.imageCache.set(key, promise);
     return promise;
+  }
+
+  /** Process the queued image loads, respecting MAX_CONCURRENT_LOADS */
+  private processQueue(): void {
+    while (this.activeLoads < this.MAX_CONCURRENT_LOADS && this.loadQueue.length > 0) {
+      const next = this.loadQueue.shift()!;
+      this.activeLoads++;
+      next();
+    }
   }
 
   /** Call when a new map view is rendered to set the expected tile count */
@@ -185,6 +203,16 @@ export class MinimapLayerService {
     this.pendingTileDraws = 0;
     this.initialLoadMode = count === 0; // If count is 0, switch to initial load mode
     this.initialTilesStarted = 0;
+
+    // Clear the image cache on initial load so textures are re-fetched and
+    // notifyTileDrawStart fires for each one. Without this, on Electron reload
+    // cached promises return early without calling notifyTileDrawStart, leaving
+    // initialTilesStarted at 0 and the loader stuck at 0%.
+    if (count === 0) {
+      this.clearCache();
+      this.loadingTiles.clear();
+    }
+
     this.updateProgress();
   }
 

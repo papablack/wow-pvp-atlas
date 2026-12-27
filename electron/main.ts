@@ -514,6 +514,60 @@ ipcMain.handle('db:importEvents', async (_event, json: string) => {
   try { const events = JSON.parse(json); if (!Array.isArray(events)) return { success: false, imported: 0 }; let imported = 0; for (const event of events) { const existing = await eventRepository!.findOne({ where: { id: event.id } }); if (!existing) { const entity = eventRepository!.create(toPvPEventEntity(event)); await eventRepository!.save(entity); imported++; } } return { success: true, imported }; } catch (e) { console.error('Failed to import events:', e); return { success: false, imported: 0, error: String(e) }; }
 });
 
+// Addon install/update handler
+ipcMain.handle('addon:ensure-installed', async (_event, config: any) => {
+  const { wowGameDirectory, wowGameType } = config;
+  if (!wowGameDirectory) {
+    return { success: false, installed: false, error: 'WoW game directory not configured' };
+  }
+
+  try {
+    const gamePath = resolveWowGameFolder({ wowGameDirectory, wowGameType });
+    const addonsDir = path.join(gamePath, 'Interface', 'AddOns');
+    const addonDir = path.join(addonsDir, 'BlackWorldPvPAtlas');
+
+    const sourceDir = getAddonSourceDir();
+    if (!sourceDir || !fs.existsSync(sourceDir)) {
+      return { success: false, installed: false, error: 'Addon source files not found in app bundle' };
+    }
+
+    // Read expected version from the bundled .toc file
+    const sourceToc = path.join(sourceDir, 'BlackWorldPvPAtlas.toc');
+    const expectedVersion = readTocVersion(sourceToc) || '0.0.0';
+
+    // Ensure Interface/AddOns exists
+    if (!fs.existsSync(addonsDir)) {
+      fs.mkdirSync(addonsDir, { recursive: true });
+    }
+
+    let installedVersion = null;
+    const tocPath = path.join(addonDir, 'BlackWorldPvPAtlas.toc');
+    if (fs.existsSync(addonDir) && fs.existsSync(tocPath)) {
+      installedVersion = readTocVersion(tocPath);
+    }
+
+    const needsInstall = !installedVersion;
+    const needsUpdate = installedVersion && installedVersion !== expectedVersion;
+
+    if (needsInstall || needsUpdate) {
+      // Remove existing outdated directory if updating
+      if (needsUpdate && fs.existsSync(addonDir)) {
+        fs.rmSync(addonDir, { recursive: true, force: true });
+      }
+      copyDirSync(sourceDir, addonDir);
+      const action = needsInstall ? 'installed' : 'updated';
+      console.log(`[Addon] ${action} BlackWorldPvPAtlas v${expectedVersion} to ${addonDir}`);
+      return { success: true, installed: true, version: expectedVersion, action };
+    }
+
+    return { success: true, installed: true, version: installedVersion, action: 'none' };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[Addon] Failed to ensure addon installed:', message);
+    return { success: false, installed: false, error: message };
+  }
+});
+
 // App info handlers
 ipcMain.handle('app:get-path', () => app.getAppPath());
 ipcMain.handle('app:get-user-data-path', () => app.getPath('userData'));
@@ -937,6 +991,47 @@ ipcMain.handle('live-tracking:pixel:test', async (_event, config: any = {}) => {
   }
 });
 
+function getAddonSourceDir(): string | null {
+  // Production: resources are in process.resourcesPath
+  const candidates = [
+    path.join(process.resourcesPath, 'lua', 'BlackWorldPvPAtlas'),
+    // Development: relative to the bundled main.js
+    path.join(__dirname, '..', '..', 'lua', 'BlackWorldPvPAtlas'),
+    path.join(__dirname, '..', '..', '..', 'lua', 'BlackWorldPvPAtlas'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, 'BlackWorldPvPAtlas.toc'))) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function readTocVersion(tocPath: string): string | null {
+  try {
+    const content = fs.readFileSync(tocPath, 'utf-8');
+    const match = content.match(/## Version:\s*([^\s]+)/);
+    return match ? match[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function copyDirSync(src: string, dest: string): void {
+  if (!fs.existsSync(dest)) {
+    fs.mkdirSync(dest, { recursive: true });
+  }
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirSync(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
 function resolveWowGameFolder(config: any): string {
   const configuredDirectory = config.wowGameDirectory;
   if (!configuredDirectory || !fs.existsSync(configuredDirectory) || !fs.statSync(configuredDirectory).isDirectory()) {
@@ -1266,7 +1361,7 @@ function processCombatLogLine(line: string): void {
       const key = `${timestamp}:${destinationGUID}`;
       pendingCombatEventsByOpponentGuid.set(key, {
         guidHash: opponentGuidHash,
-        expiresAt: Date.now() + 10 * 60 * 1000,
+        expiresAt: Date.now() + 15 * 60 * 1000,
         event: combatEvent
       });
       console.log('[Combat Log] Waiting for pixel target history to fill the opponent class and level.', {
@@ -1341,7 +1436,7 @@ ipcMain.handle('live-tracking:combatlog:start', async (_event, config: any) => {
   pendingCombatEventsByOpponentGuid.clear();
   lastCombatLogError = null;
   console.log(`[Combat Log] Tracking new events in ${path.basename(combatLogFilePath)}.`);
-  combatLogPollInterval = setInterval(pollCombatLogFile, 250);
+  combatLogPollInterval = setInterval(pollCombatLogFile, 60000);
   return { success: true };
 });
 

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ElectronService } from '../../services/electron.service';
@@ -20,11 +20,18 @@ export class SettingsDrawerComponent implements OnInit {
   protected readonly electron = inject(ElectronService);
 
   readonly closeDrawer = output<void>();
+  /** Emitted when the user sets a non-empty game directory */
+  readonly directorySet = output<void>();
+  /** When true, the drawer cannot be closed until a directory is set */
+  readonly directoryRequired = input<boolean>(false);
   readonly wowGameDirectory = signal('');
   readonly wowGameType = signal<WowGameType>('retail');
   readonly browseError = signal<string | null>(null);
   readonly clearingEvents = signal(false);
   readonly clearEventsError = signal<string | null>(null);
+
+  /** Whether the required-directory warning banner should be shown */
+  readonly showRequiredWarning = computed(() => this.directoryRequired() && !this.wowGameDirectory());
 
   ngOnInit(): void {
     void this.liveTracking.getWowGameSettings().then(settings => {
@@ -33,9 +40,15 @@ export class SettingsDrawerComponent implements OnInit {
     });
   }
 
-  onWowGameDirectoryChange(path: string): void {
+  async onWowGameDirectoryChange(path: string): Promise<void> {
     this.wowGameDirectory.set(path);
     this.liveTracking.updateConfig({ wowGameDirectory: path });
+    if (this.electron.isElectron() && path) {
+      await this.liveTracking.ensureAddonInstalled();
+    }
+    if (path && this.directoryRequired()) {
+      this.directorySet.emit();
+    }
   }
 
   onWowGameTypeChange(gameType: WowGameType): void {
@@ -77,6 +90,7 @@ export class SettingsDrawerComponent implements OnInit {
   }
 
   onClose(): void {
+    if (this.showRequiredWarning()) return;
     this.closeDrawer.emit();
   }
 }

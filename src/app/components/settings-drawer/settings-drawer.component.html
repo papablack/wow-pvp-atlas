@@ -7,8 +7,23 @@
         <h2 id="settings-title" class="drawer-title">⚙ Settings</h2>
         <p class="drawer-subtitle">Configure the app and game integration.</p>
       </div>
-      <button class="close-btn" type="button" aria-label="Close settings" (click)="onClose()">×</button>
+      <button
+        class="close-btn"
+        type="button"
+        aria-label="Close settings"
+        (click)="onClose()"
+        [disabled]="showRequiredWarning()">×</button>
     </header>
+
+    @if (showRequiredWarning()) {
+      <div class="required-warning" role="alert">
+        <strong>WoW game directory is required.</strong>
+        <p>
+          The app needs your World of Warcraft installation directory to enable Pixel Bridge and Chat Log tracking.
+          Please select it below before you can use the app.
+        </p>
+      </div>
+    }
 
     <div class="drawer-content">
       <section class="settings-section">

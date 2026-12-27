@@ -16,6 +16,7 @@ import {
   LiveTrackingMethod,
   WowGameType
 } from '../config/live-tracking.config';
+import { addonVersion, addonName } from '../config/app.config';
 
 const WOW_ZONE_MAP_IDS: Readonly<Record<number, string>> = {
   1411: 'durotar',
@@ -101,6 +102,8 @@ export class LiveTrackingService {
   private directoryRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private pixelDetectionRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private pixelDetectionCheckInProgress = false;
+  private pixelBridgeWatchdogTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly PIXEL_BRIDGE_TIMEOUT_MS = 30_000;
   
   readonly isActive = computed(() => this.status().isActive);
   readonly currentMethod = computed(() => this.status().currentMethod);
@@ -182,6 +185,29 @@ export class LiveTrackingService {
     } catch (error) {
       console.error('[Live Tracking] Failed to load WoW game settings from database:', error);
     }
+
+    // Ensure the WoW addon is installed and up to date
+    if (this.electron.isElectron() && this.config().wowGameDirectory) {
+      void this.ensureAddonInstalled();
+    }
+  }
+
+  public async ensureAddonInstalled(): Promise<void> {
+    try {
+      const result = await this.electron.ipcRenderer.invoke('addon:ensure-installed', {
+        wowGameDirectory: this.config().wowGameDirectory,
+        wowGameType: this.config().wowGameType,
+      });
+      if (result.success) {
+        if (result.action !== 'none') {
+          console.log(`[Addon] ${result.action} v${result.version} (${addonName})`);
+        }
+      } else {
+        console.warn(`[Addon] Failed to ensure addon installed: ${result.error}`);
+      }
+    } catch (error) {
+      console.warn('[Addon] Error ensuring addon installed:', error);
+    }
   }
 
   async getWowGameSettings(): Promise<{ directory: string; gameType: WowGameType }> {
@@ -228,6 +254,7 @@ export class LiveTrackingService {
       this.status.update(current => ({ ...current, ...status }));
     });
     ipcRenderer.on('live-tracking:error', (error: string) => {
+      this.stopPixelBridgeWatchdog();
       this.status.update(current => ({ ...current, error, isActive: false }));
     });
   }
@@ -281,6 +308,7 @@ export class LiveTrackingService {
         const pixelResult = await this.startPixelBridge();
         if (pixelResult) {
           this.status.update(s => ({ ...s, currentMethod: 'pixel', pixelBridgeConnected: true }));
+          this.startPixelBridgeWatchdog();
           console.log('[Live Tracking] Pixel bridge connected.');
           if (availability.combatlog) {
             const connected = await this.startCombatLogBridge();
@@ -411,6 +439,27 @@ export class LiveTrackingService {
       } catch (e) { console.warn('Error stopping pixel bridge:', e); }
     }
     this.wowWindowId = null;
+    this.stopPixelBridgeWatchdog();
+  }
+
+  private startPixelBridgeWatchdog(): void {
+    this.stopPixelBridgeWatchdog();
+    this.pixelBridgeWatchdogTimer = setInterval(() => {
+      const status = this.status();
+      if (!status.isActive || status.currentMethod !== 'pixel') return;
+      const lastUpdate = status.lastUpdate || 0;
+      if (Date.now() - lastUpdate > this.PIXEL_BRIDGE_TIMEOUT_MS) {
+        console.warn('[Pixel Bridge] No position updates received for over 30 seconds; marking bridge offline.');
+        this.status.update(s => ({ ...s, pixelBridgeConnected: false }));
+      }
+    }, this.PIXEL_BRIDGE_TIMEOUT_MS);
+  }
+
+  private stopPixelBridgeWatchdog(): void {
+    if (this.pixelBridgeWatchdogTimer) {
+      clearInterval(this.pixelBridgeWatchdogTimer);
+      this.pixelBridgeWatchdogTimer = null;
+    }
   }
 
   private async startChatLogBridge(): Promise<boolean> {
@@ -533,7 +582,7 @@ export class LiveTrackingService {
     const trackedPosition = zone
       ? { ...position, zone: zone.name, zoneId: zone.id, continent: zone.continent }
       : position;
-    this.status.update(s => ({ ...s, lastUpdate: Date.now(), lastPosition: trackedPosition, error: null }));
+    this.status.update(s => ({ ...s, lastUpdate: Date.now(), lastPosition: trackedPosition, error: null, pixelBridgeConnected: true }));
     this.detectPixelKill(trackedPosition);
     if (trackedPosition.source !== 'pixel') return;
 
@@ -657,7 +706,7 @@ export class LiveTrackingService {
     timestamp: number
   ): T | undefined {
     for (let i = events.length - 1; i >= 0; i--) {
-      if (Math.abs(events[i].timestamp - timestamp) > 10 * 60_000) events.splice(i, 1);
+      if (Math.abs(events[i].timestamp - timestamp) > 15 * 60_000) events.splice(i, 1);
     }
 
     let matchIndex = -1;

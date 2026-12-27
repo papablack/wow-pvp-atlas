@@ -163,39 +163,59 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       continent: 'world', opacity: 0.9,
       minZoom: 0, maxZoom: 9
     });
-    
+
+    // Reset tile progress tracking immediately so the loader doesn't get stuck
+    // on Electron reload if moveend doesn't fire.
+    this.minimapLayerService.setViewTileCount(0);
+
     this.createZoneLayers();
     this.createPvpEventLayer();
 
     // Fit the whole unified world (both continents) on startup FIRST - NO ANIMATION
     this.fitAll(false);
-    
-    // Wait for moveend to ensure viewport is settled, then start initial load mode
-    this.map.once('moveend', () => {
-      // Reset the service's tile progress tracking for the initial view.
-      this.minimapLayerService.setViewTileCount(0);
-      
-      // Leaflet emits "load" after every tile's canvas has finished drawing.
-      const map = this.map!;
-      this.tileLayer!.once('load', () => {
-        // Let the completed canvases reach the screen before fading the loader.
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (this.map !== map || this.initialLoadComplete()) return;
 
-            this.loadingProgress.set(100);
-            this.initialLoadComplete.set(true);
-            this.loaderFadeTimeout = setTimeout(() => {
-              if (this.map === map) {
-                this.isLoadingTiles.set(false);
-              }
-              this.loaderFadeTimeout = null;
-            }, 500);
-          });
+    // Add tile layer to map so tiles start loading.
+    this.tileLayer!.addTo(this.map!);
+
+    // Wait for moveend to ensure viewport is settled.
+    this.map.once('moveend', () => {
+      // Refresh tile tracking after the viewport settles.
+      this.minimapLayerService.setViewTileCount(0);
+    });
+
+    // Leaflet emits "load" after every tile's canvas has finished drawing.
+    const map = this.map!;
+    let loadResolved = false;
+    this.tileLayer!.once('load', () => {
+      loadResolved = true;
+      // Let the completed canvases reach the screen before fading the loader.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (this.map !== map || this.initialLoadComplete()) return;
+
+          this.loadingProgress.set(100);
+          this.initialLoadComplete.set(true);
+          this.loaderFadeTimeout = setTimeout(() => {
+            if (this.map === map) {
+              this.isLoadingTiles.set(false);
+            }
+            this.loaderFadeTimeout = null;
+          }, 500);
         });
       });
-      this.tileLayer!.addTo(this.map!);
     });
+
+    // Safety timeout: if the Leaflet "load" event never fires (e.g. textures
+    // 404 on Electron reload), force-complete the loader so it doesn't stick
+    // at 0% forever. Independent of moveend so it always runs.
+    setTimeout(() => {
+      if (!loadResolved && this.map === map && !this.initialLoadComplete()) {
+        console.warn('[Map] Texture load timeout; forcing loader complete.');
+        this.loadingProgress.set(100);
+        this.initialLoadComplete.set(true);
+        this.isLoadingTiles.set(false);
+      }
+    }, 10_000);
 
     this.mapInitialized.set(true);
 

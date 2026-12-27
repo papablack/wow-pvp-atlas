@@ -226,3 +226,31 @@
   from { transform: translateX(100%); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
+
+.required-warning {
+  padding: 1rem;
+  border: 1px solid #b91c1c;
+  border-radius: 8px;
+  background: #451a1a;
+  color: #fecaca;
+  margin-bottom: 1rem;
+}
+
+.required-warning strong {
+  color: #fca5a5;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+.required-warning p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.close-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  border-color: #594626;
+  color: #71717a;
+}

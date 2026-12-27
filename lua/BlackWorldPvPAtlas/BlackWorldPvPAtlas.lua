@@ -39,6 +39,7 @@ local targetMetadata = { guidHash = 0, classID = 0, level = 0, factionCode = 0, 
 local lastHostilePlayerTargetMetadata = nil
 local hostilePlayerTargetHistory = {}
 local deathTargetMetadata = nil
+local lastKillTargetMetadata = nil
 local deathPositionSnapshot = nil
 local lastKillPositionSnapshot = nil
 local killPixelSnapshotHoldUntil = 0
@@ -445,7 +446,21 @@ local function UpdatePixels()
         }
     end
 
-    local target = deadByte == 255 and deathTargetMetadata or targetMetadata
+    local target
+    if deadByte == 255 then
+        target = deathTargetMetadata
+    elseif killPixelSnapshotHoldUntil ~= 0 then
+        local okTime, now = pcall(GetTime)
+        if okTime and type(now) == "number" and now <= killPixelSnapshotHoldUntil then
+            target = lastKillTargetMetadata
+        else
+            lastKillPositionSnapshot = nil
+            killPixelSnapshotHoldUntil = 0
+            target = targetMetadata
+        end
+    else
+        target = targetMetadata
+    end
     target = target or { guidHash = 0, classID = 0, level = 0, factionCode = 0, isPlayer = false }
     SetPixel(1, bytes[1], deadByte, floor(pixelKillCount / 256))
     SetPixel(2, bytes[2], 0, pixelKillCount % 256)
@@ -600,16 +615,14 @@ if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
             factionCode = deathTarget and deathTarget.factionCode or 0,
             isPlayer = deathTarget and deathTarget.isPlayer or false
         }
-        if not playerDeathMessageShown then
-            playerDeathMessageShown = true
-            Msg("Death detected. The application will check the combat log for a PvP event; it may appear in a few minutes.")
-        end
+        Msg("Death detected — sending to World PvP Atlas via pixel bridge.")
         UpdatePixels()
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
         local okDead, isDead = pcall(UnitIsDeadOrGhost, "player")
         if okDead and not isDead then
             playerDeathMessageShown = false
             deathTargetMetadata = nil
+            lastKillTargetMetadata = nil
             deathPositionSnapshot = nil
             lastKillPositionSnapshot = nil
             killPixelSnapshotHoldUntil = 0
@@ -626,10 +639,18 @@ if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
     elseif event == "CHAT_MSG_COMBAT_HOSTILE_DEATH" then
         local message = ...
         if IsPlayerKillMessage(message) then
+            RefreshTargetMetadata()
+            lastKillTargetMetadata = {
+                guidHash = targetMetadata.guidHash,
+                classID = targetMetadata.classID,
+                level = targetMetadata.level,
+                factionCode = targetMetadata.factionCode,
+                isPlayer = targetMetadata.isPlayer
+            }
             lastKillPositionSnapshot = CapturePositionSnapshot()
             killPixelSnapshotHoldUntil = 0
             pixelKillCount = (pixelKillCount + 1) % 65536
-            Msg("PvP kill detected. The application will read the event from the combat log in a few minutes. Details: " ..
+            Msg("PvP kill detected — sending to World PvP Atlas via pixel bridge. Details: " ..
                 message)
             UpdatePixels()
         end
