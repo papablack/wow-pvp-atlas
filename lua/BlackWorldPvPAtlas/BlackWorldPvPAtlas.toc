@@ -7,6 +7,6 @@
 ## OptionalDeps: 
 ## AllowLoadGameType: classic_era
 ## LoadOnDemand: 0
-## Icon: atlas-icon.jpg
+## Icon: atlas-icon.tga
 
 BlackWorldPvPAtlas.lua

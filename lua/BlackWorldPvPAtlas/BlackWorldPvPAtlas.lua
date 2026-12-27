@@ -27,6 +27,7 @@ local pixelFrame = nil
 local pixels = {}
 local elapsedAcc = 0
 local isPvpInstance = false
+local isInInstance = false  -- Track if in any instance (dungeon, raid, scenario, etc.)
 local playerGUID = nil
 local ownPetGUID = nil
 local playerClassID = 0
@@ -82,6 +83,10 @@ local function UpdatePvpInstanceStatus()
     local ok, inInstance, instanceType = pcall(IsInInstance)
     if not ok then return end
 
+    -- Track if in ANY instance (dungeon, raid, scenario, pvp, arena, etc.)
+    isInInstance = inInstance and (instanceType ~= "none" and instanceType ~= "")
+    
+    -- Track PvP instance specifically (battleground/arena)
     local nextIsPvpInstance = inInstance and (instanceType == "pvp" or instanceType == "arena")
     isPvpInstance = nextIsPvpInstance
 end
@@ -355,6 +360,7 @@ local function RememberHostilePlayerTarget(metadata)
 end
 
 local function RefreshTargetMetadata()
+    if isInInstance then return end
     local okGUID, guid = pcall(UnitGUID, "target")
     local okPlayer, isPlayer = pcall(UnitIsPlayer, "target")
     local okClass, _, classFile = pcall(UnitClass, "target")
@@ -395,7 +401,7 @@ local function SetPixel(i, r, g, b)
 end
 
 local function UpdatePixels()
-    if not pixelFrame or IsInCombat() then return end
+    if not pixelFrame or IsInCombat() or isInInstance then return end
 
     local bytes = { 0, 0, 0, 0, 0, 0 }
     local okDead, isDead = pcall(UnitIsDeadOrGhost, "player")
@@ -485,7 +491,7 @@ local function UpdatePixels()
 end
 
 local function CreateSafePixelFrame()
-    if pixelFrame or IsInCombat() then return end
+    if pixelFrame or IsInCombat() or isInInstance then return end
 
     local okFrame, frame = pcall(CreateFrame, "Frame", nil, UIParent)
     if not okFrame or not frame then return end
@@ -507,6 +513,14 @@ local function CreateSafePixelFrame()
     pixelFrame = frame
     pixels = created
     UpdatePixels()
+end
+
+local function HidePixelFrame()
+    if pixelFrame then
+        pcall(pixelFrame.Hide, pixelFrame)
+        pixelFrame = nil
+        pixels = {}
+    end
 end
 
 local function SafeReg(frame, event)
@@ -537,6 +551,13 @@ if okCoreFrame and coreFrame then
 end
 
 if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
+    -- Completely disabled while in any instance (dungeon, raid, battleground, arena, scenario).
+    -- Only zone/instance-transition events are processed so we can detect leaving the instance.
+    if isInInstance and event ~= "PLAYER_ENTERING_WORLD" and event ~= "ZONE_CHANGED"
+        and event ~= "ZONE_CHANGED_NEW_AREA" and event ~= "UPDATE_INSTANCE_INFO" then
+        return
+    end
+
     if event == "ADDON_LOADED" then
         local loadedAddon = ...
         if loadedAddon == ADDON_NAME and not startupMessageShown then
@@ -548,7 +569,7 @@ if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
         RefreshPlayerIdentity()
         RefreshTargetMetadata()
         EnsureCombatLogEnabled()
-        if not IsInCombat() then
+        if not IsInCombat() and not isInInstance then
             CreateSafePixelFrame()
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -556,6 +577,11 @@ if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
         RefreshPlayerIdentity()
         RefreshTargetMetadata()
         EnsureCombatLogEnabled()
+        if not IsInCombat() and not isInInstance then
+            CreateSafePixelFrame()
+        elseif isInInstance then
+            HidePixelFrame()
+        end
     elseif event == "PLAYER_DEAD" then
         deathPositionSnapshot = CapturePositionSnapshot()
         RefreshTargetMetadata()
@@ -613,7 +639,7 @@ if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
             RefreshPlayerIdentity()
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if not pixelFrame then
+        if not pixelFrame and not isInInstance then
             CreateSafePixelFrame()
         end
         if pendingCombatLogAlert then
@@ -623,7 +649,17 @@ if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
         UpdatePixels()
     elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_NEW_AREA" or
         event == "UPDATE_INSTANCE_INFO" then
+        local wasInInstance = isInInstance
         UpdatePvpInstanceStatus()
+        if not wasInInstance and isInInstance then
+            -- Just entered an instance
+            HidePixelFrame()
+        elseif wasInInstance and not isInInstance then
+            -- Just left an instance
+            if not IsInCombat() then
+                CreateSafePixelFrame()
+            end
+        end
         UpdatePixels()
     else
         UpdatePixels()
@@ -631,6 +667,9 @@ if coreFrame then SafeSetScript(coreFrame, "OnEvent", function(_, event, ...)
 end) end
 
 if coreFrame then SafeSetScript(coreFrame, "OnUpdate", function(_, elapsed)
+    -- Completely disabled while in any instance.
+    if isInInstance then return end
+
     elapsed = elapsed or 0
     elapsedAcc = elapsedAcc + elapsed
     combatLogCheckElapsed = combatLogCheckElapsed + elapsed
