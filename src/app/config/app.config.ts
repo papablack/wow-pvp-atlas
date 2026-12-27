@@ -14,7 +14,7 @@ export const tileSizePx = 256;
  * lua/BlackWorldPvPAtlas/BlackWorldPvPAtlas.toc. Used to detect whether the
  * installed addon needs updating.
  */
-export const addonVersion = '1.2.0';
+export const addonVersion = '1.3.0';
 
 export const addonName = 'BlackWorldPvPAtlas';
 

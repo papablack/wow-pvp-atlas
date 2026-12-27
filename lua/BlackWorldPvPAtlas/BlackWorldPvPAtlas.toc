@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Azeroth World PvP Atlas
-## Version: 1.2.0
+## Version: 1.3.0
 ## Author: AzerothWorldPvPAtlas
 ## Notes: Real-time position streaming to Azeroth World PvP Atlas Electron app via Pixel Bridge or Chat Log Bridge. Compatible with WoW Forever 1.60.1 (Classic Era 1.14.2).
 ## RequiredDeps: 
@@ -8,5 +8,14 @@
 ## AllowLoadGameType: classic_era
 ## LoadOnDemand: 0
 ## Icon: atlas-icon.tga
+## SavedVariables: BlackWorldPvPAtlasDB
 
-BlackWorldPvPAtlas.lua
+Core.lua
+SavedVars.lua
+Utils.lua
+Options.lua
+Position.lua
+Combat.lua
+Pixels.lua
+Events.lua
+Commands.lua
