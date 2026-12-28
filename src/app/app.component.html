@@ -55,8 +55,65 @@
         <h2>⚠ WoW Game Directory Required</h2>
         <p>
           The app needs your World of Warcraft installation directory to enable Pixel Bridge and Chat Log tracking.
-          Please configure it in the settings panel before continuing.
+          Set it below before continuing.
         </p>
+
+        <div class="forced-settings-form">
+          <label class="forced-settings-label" for="forced-wow-game-directory">Game directory</label>
+          <div class="forced-settings-input-row">
+            <input
+              id="forced-wow-game-directory"
+              type="text"
+              [ngModel]="wowGameDirectoryForced()"
+              (ngModelChange)="onWowGameDirectoryChangeForced($event)"
+              placeholder="e.g. C:\Games\World of Warcraft"
+              autocomplete="off"
+            />
+            <button
+              class="forced-settings-browse-btn"
+              type="button"
+              (click)="browseWowDirectoryForced()"
+              [disabled]="!electronIsElectron()">
+              Browse
+            </button>
+          </div>
+          @if (browseErrorForced()) {
+            <p class="forced-settings-error" role="alert">{{ browseErrorForced() }}</p>
+          }
+          <fieldset class="forced-game-type-options">
+            <legend>Game type</legend>
+            <label>
+              <input
+                type="radio"
+                name="forcedWowGameType"
+                value="retail"
+                [ngModel]="wowGameTypeForced()"
+                (ngModelChange)="onWowGameTypeChangeForced($event)">
+              Retail
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="forcedWowGameType"
+                value="forever"
+                [ngModel]="wowGameTypeForced()"
+                (ngModelChange)="onWowGameTypeChangeForced($event)">
+              WoW Forever
+            </label>
+          </fieldset>
+          <p class="forced-settings-help">
+            Select the base WoW directory. Chat Log tracking reads from
+            <code>_{{ wowGameTypeForced() }}_/Logs/WoWChatLog.txt</code>.
+          </p>
+        </div>
+
+        <button
+          class="forced-settings-continue-btn"
+          type="button"
+          (click)="onGameDirectorySet()"
+          [disabled]="!wowGameDirectoryForced()">
+          Continue
+        </button>
       </div>
     </div>
   }

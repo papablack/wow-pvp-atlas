@@ -7,6 +7,7 @@ import {
   signal,
   viewChild
 } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { HeaderComponent } from './components/header/header.component';
 import { ToolbarComponent } from './components/toolbar/toolbar.component';
 import { MapComponent } from './components/map/map.component';
@@ -14,6 +15,7 @@ import { InspectorComponent } from './components/inspector/inspector.component';
 import { PvPEventsPanelComponent } from './components/pvp-events/pvp-events-panel.component';
 import { DeathStatsDrawerComponent } from './components/death-stats-drawer/death-stats-drawer.component';
 import { SettingsDrawerComponent } from './components/settings-drawer/settings-drawer.component';
+import { ElectronService } from './services/electron.service';
 import { PvPEventService } from './services/pvp-event.service';
 import { LiveTrackingService } from './services/live-tracking.service';
 import {
@@ -27,6 +29,7 @@ import { isZoneVisible } from './utils/zone.utils';
   selector: 'app-root',
   standalone: true,
   imports: [
+    FormsModule,
     HeaderComponent,
     ToolbarComponent,
     MapComponent,
@@ -42,6 +45,7 @@ import { isZoneVisible } from './utils/zone.utils';
 export class AppComponent implements OnInit {
   private readonly pvpEventService = inject(PvPEventService);
   private readonly liveTrackingService = inject(LiveTrackingService);
+  private readonly electronService = inject(ElectronService);
   mapRef = viewChild.required<MapComponent>('mapRef');
 
   zones = signal<AzerothZone[]>(INITIAL_ZONES.map(z => ({ ...z })));
@@ -59,6 +63,11 @@ export class AppComponent implements OnInit {
   levelBracket = signal<LevelBracket>('all');
   searchQuery = signal('');
 
+  /** Forced-mode directory input state (mirrors settings drawer state) */
+  wowGameDirectoryForced = signal('');
+  wowGameTypeForced = signal<'retail' | 'forever'>('retail');
+  browseErrorForced = signal<string | null>(null);
+
   ngOnInit(): void {
     void this.initializeApp();
   }
@@ -69,6 +78,8 @@ export class AppComponent implements OnInit {
       // Game directory not set: force settings drawer open and block interaction
       this.settingsForced.set(true);
       this.showSettings.set(true);
+      this.wowGameDirectoryForced.set(settings.directory);
+      this.wowGameTypeForced.set(settings.gameType);
       return;
     }
     void this.startPixelTrackingIfDetected();
@@ -82,11 +93,45 @@ export class AppComponent implements OnInit {
     }
   }
 
-  /** Called when the user sets a game directory in the forced settings drawer */
+  /** Called when the user sets a game directory in the forced settings overlay */
   onGameDirectorySet(): void {
+    if (!this.wowGameDirectoryForced()) return;
     this.settingsForced.set(false);
     this.showSettings.set(false);
     void this.startPixelTrackingIfDetected();
+  }
+
+  /** Handle directory text input change in the forced overlay */
+  onWowGameDirectoryChangeForced(path: string): void {
+    this.wowGameDirectoryForced.set(path);
+    this.liveTrackingService.updateConfig({ wowGameDirectory: path });
+  }
+
+  /** Handle game type change in the forced overlay */
+  onWowGameTypeChangeForced(gameType: 'retail' | 'forever'): void {
+    this.wowGameTypeForced.set(gameType);
+    this.liveTrackingService.updateConfig({ wowGameType: gameType });
+  }
+
+  /** Open the native directory picker from the forced overlay */
+  async browseWowDirectoryForced(): Promise<void> {
+    this.browseErrorForced.set(null);
+    if (!this.electronService.isElectron()) return;
+    try {
+      const directory = await this.electronService.selectWowDirectory();
+      if (directory) {
+        this.wowGameDirectoryForced.set(directory);
+        this.liveTrackingService.updateConfig({ wowGameDirectory: directory });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.browseErrorForced.set(message);
+      console.error('[Settings] Failed to open WoW directory picker:', error);
+    }
+  }
+
+  electronIsElectron(): boolean {
+    return this.electronService.isElectron();
   }
 
   selectedZone = computed(() => {
