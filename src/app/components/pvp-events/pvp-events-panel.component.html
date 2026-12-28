@@ -20,8 +20,7 @@
       </button>
       <button class="icon-btn" (click)="simulateEvents()" title="Simulate Events" data-tooltip="Simulate Events" aria-label="Simulate Events">🎲</button>
       <button class="icon-btn" (click)="exportData()" title="Export JSON" data-tooltip="Export Events" aria-label="Export Events">📤</button>
-      <input type="file" accept=".json" (change)="importData($event)" #fileInput hidden>
-      <button class="icon-btn" (click)="fileInput.click()" title="Import Events" data-tooltip="Import Events" aria-label="Import Events">📥</button>
+      <button class="icon-btn" (click)="openImportPanel()" title="Import Events" data-tooltip="Import Events" aria-label="Import Events">📥</button>
       <button class="icon-btn danger" (click)="clearAll()" title="Clear All Events" data-tooltip="Clear All Events" aria-label="Clear All Events">🗑</button>
       <button class="icon-btn close-btn" (click)="close()" title="Close" data-tooltip="Close" aria-label="Close">✕</button>
     </div>

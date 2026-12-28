@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron';
 import { createWindow } from './window';
-import { initializeDatabase } from './database';
+import { initializeDatabase, appSettingRepository } from './database';
+import { syncSavedVariablesToDb } from './saved-vars';
 import './ipc'; // registers all IPC handlers via ipcMain.handle side effects
 
 
@@ -9,6 +10,20 @@ let mainWindow: BrowserWindow | null = null;
 app.whenReady().then(async () => {
   await initializeDatabase();
   mainWindow = createWindow();
+
+  // Sync WoW SavedVariables (kills/deaths) into local database on startup
+  try {
+    const wowDirSetting = await appSettingRepository?.findOne({ where: { key: 'wowGameDirectory' } });
+    const wowTypeSetting = await appSettingRepository?.findOne({ where: { key: 'wowGameType' } });
+    if (wowDirSetting?.value) {
+      await syncSavedVariablesToDb({
+        wowGameDirectory: wowDirSetting.value,
+        wowGameType: wowTypeSetting?.value ?? 'retail',
+      });
+    }
+  } catch (error) {
+    console.warn('[SavedVars] Sync failed on startup:', error);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

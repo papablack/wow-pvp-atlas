@@ -61,6 +61,7 @@ if not BlackWorldPvPAtlasDB then
         settings = {},
         deaths = {},
         kills = {},
+        last_position = nil,
         last_modified = 0,
     }
 end

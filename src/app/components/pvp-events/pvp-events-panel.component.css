@@ -542,3 +542,7 @@
   color: #0c0e14;
   border-color: #c89b3c;
 }
+
+.file-input {
+  display: none !important;
+}

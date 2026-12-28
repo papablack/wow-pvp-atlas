@@ -56,3 +56,7 @@ end
 function ns.GetLastModified()
     return ns.db.last_modified or 0
 end
+
+function ns.GetLastPosition()
+    return ns.db.last_position
+end

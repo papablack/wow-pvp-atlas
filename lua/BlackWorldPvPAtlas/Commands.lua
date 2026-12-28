@@ -28,8 +28,10 @@ SlashCmdList["BLACKWORLDATLAS"] = function(msg)
         ns.Msg("Status — pixels: " .. pixelState ..
             ", save-deaths/kills: " .. saveState ..
             ", db deaths: " .. deaths .. ", db kills: " .. kills)
+    elseif cmd == "browser" or cmd == "bb" then
+        ns.ToggleBrowserFrame()
     else
         ns.Msg("v" .. ns.VERSION .. " pixel bridge. (/blackatlas test, /blackatlas reset, " ..
-            "/blackatlas toggle, /blackatlas status)")
+            "/blackatlas toggle, /blackatlas status, /blackatlas browser)")
     end
 end

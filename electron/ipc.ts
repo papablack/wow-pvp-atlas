@@ -6,6 +6,7 @@ import { ensureAddonInstalled } from './addon';
 import { resolveWowGameFolder, resolveWowChatLogPath, resolveWowCombatLogsDirectory, findNewestCombatLog } from './path-utils';
 import { PIXEL_PROTOCOL_V4_TARGET_COUNT, PIXEL_PROTOCOL_V4_PIXEL_COUNT, pixelTargetMetadataByGuidHash, getPrimaryDisplayPixelSize, rememberPixelTargetMetadata, capturePixelPosition } from './pixel';
 import { CombatLogPixelEvent, resolvePendingCombatEventsFromPixels, processCombatLogLine, pollCombatLogFile } from './combat-log';
+import { syncSavedVariablesToDb } from './saved-vars';
 
 export let mainWindowRef: BrowserWindow | null = null;
 let chatLogPollInterval: NodeJS.Timeout | null = null;
@@ -67,6 +68,10 @@ ipcMain.handle('db:setSetting', async (_event, key: string, value: string) => {
   if (setting) setting.value = value;
   await appSettingRepository!.save(setting ?? { key, value });
   return { success: true };
+});
+
+ipcMain.handle('savedvars:sync', async (_event, config: any) => {
+  return await syncSavedVariablesToDb(config);
 });
 
 ipcMain.handle('db:addEvent', async (_event, event: any) => {

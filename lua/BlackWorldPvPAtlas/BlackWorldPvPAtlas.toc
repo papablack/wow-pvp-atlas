@@ -7,7 +7,7 @@
 ## OptionalDeps: 
 ## AllowLoadGameType: classic_era
 ## LoadOnDemand: 0
-## Icon: atlas-icon.tga
+## Icon: Interface\AddOns\BlackWorldPvPAtlas\atlas-icon.blp
 ## SavedVariables: BlackWorldPvPAtlasDB
 
 Core.lua
@@ -18,4 +18,6 @@ Position.lua
 Combat.lua
 Pixels.lua
 Events.lua
+Browser.lua
+MapButton.lua
 Commands.lua

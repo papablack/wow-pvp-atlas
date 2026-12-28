@@ -199,6 +199,13 @@ export class PvPEventsPanelComponent {
   readonly importJson = signal('');
   readonly importResult = signal<{success: boolean, count: number, message: string} | null>(null);
 
+  // Open import/export panel from header button
+  openImportPanel(): void {
+    this.importResult.set(null);
+    this.importJson.set('');
+    this.isImporting.set(true);
+  }
+
   // Async export with better handling
   async exportData(): Promise<void> {
     this.isExporting.set(true);

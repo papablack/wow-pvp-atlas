@@ -198,6 +198,10 @@ dist-electron/
 # Coverage
 coverage/
 
+lua/*
+!lua/BlackWorldPvPAtlas
+!lua/BlackWorldPvPAtlas/*
+
 # ============================================
 # End of .gitignore
 # ============================================

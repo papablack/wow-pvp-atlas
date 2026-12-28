@@ -80,7 +80,7 @@ end
 function ns.CapturePositionSnapshot()
     local mapID, x, y, continentCode, continentX, continentY = ns.GetSafePosition()
     if not mapID or not x or not y then return nil end
-    return {
+    local snapshot = {
         mapID = mapID,
         x = x,
         y = y,
@@ -88,6 +88,12 @@ function ns.CapturePositionSnapshot()
         continentX = continentX,
         continentY = continentY
     }
+    -- Persist last known position so it survives reloads
+    if ns.db then
+        ns.db.last_position = snapshot
+        ns.TouchLastModified()
+    end
+    return snapshot
 end
 
 function ns.RefreshPlayerIdentity()
